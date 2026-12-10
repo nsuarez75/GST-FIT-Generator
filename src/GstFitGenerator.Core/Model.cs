@@ -191,8 +191,11 @@ public sealed class TechBoxPart
 // Aspecto de las pantallas de techs. Colores en #RRGGBB; tamaños en píxeles de la pantalla del HMI.
 public sealed class TechScreenStyle
 {
-    public const int ScreenWidth = 1920;
-    public const int ScreenHeight = 966;
+    // Resolución de serie: la de los proyectos guardados antes de poder elegirla.
+    public const int DefaultScreenWidth = 1920;
+    public const int DefaultScreenHeight = 966;
+    public const int MinScreenSize = 320;
+    public const int MaxScreenSize = 7680;
     public const int MinFontSize = 8;
     public const int MaxFontSize = 30;
     public const int MaxRowHeight = 80;
@@ -200,6 +203,11 @@ public sealed class TechScreenStyle
     public const int MaxMargin = 400;
     public const int MinFaceplateWidth = 16;
     public const int MaxFaceplateWidth = 80;
+
+    // Ancho y alto de la pantalla del HMI: los de las pantallas del panel en TIA (los de su plantilla de pantallas, no la
+    // resolución del panel: un panel de 1920x1080 las tiene de 1920x965). Con otros, TIA se cierra al importar.
+    public int ScreenWidth { get; set; } = DefaultScreenWidth;
+    public int ScreenHeight { get; set; } = DefaultScreenHeight;
 
     // Lienzo: márgenes de la zona donde van los recuadros (debajo de la cabecera y por encima del pie).
     public int MarginLeft { get; set; } = 16;

@@ -7,14 +7,15 @@ using GstFitGenerator.Core;
 
 namespace GstFitGenerator.App.Controls;
 
-// Vista previa de una pantalla de techs a tamaño real (1920x966): se mete en un Viewbox para que quepa. Dibuja lo
+// Vista previa de una pantalla de techs a tamaño real (la resolución del estilo; de serie 1920x966): se mete en un Viewbox para que quepa. Dibuja lo
 // mismo que se escribe en el XML: recuadros, títulos, textos y un cuadrado por faceplate, con el estilo de la
 // pantalla, y el lienzo con una línea discontinua. Los colores son los del HMI, no los del tema de la app.
 // Un clic elige un recuadro (BoxClicked) y arrastrarlo lo mueve (BoxDragged, con la posición nueva).
 public sealed class TechScreenPreview : Control
 {
-    public const int ScreenWidth = TechScreenStyle.ScreenWidth;
-    public const int ScreenHeight = TechScreenStyle.ScreenHeight;
+    // Tamaño de la pantalla: el del estilo con el que se repartió la página.
+    private int ScreenWidth => Page?.Style.ScreenWidth ?? TechScreenStyle.DefaultScreenWidth;
+    private int ScreenHeight => Page?.Style.ScreenHeight ?? TechScreenStyle.DefaultScreenHeight;
     private const int HeaderHeight = 86;
     // Lo que hay que mover el ratón para que cuente como arrastre y no como clic.
     private const double DragThreshold = 4;
@@ -28,7 +29,11 @@ public sealed class TechScreenPreview : Control
     public static readonly StyledProperty<TechScreenBox?> SelectedBoxProperty =
         AvaloniaProperty.Register<TechScreenPreview, TechScreenBox?>(nameof(SelectedBox));
 
-    static TechScreenPreview() => AffectsRender<TechScreenPreview>(PageProperty, TitleProperty, SelectedBoxProperty);
+    static TechScreenPreview()
+    {
+        AffectsRender<TechScreenPreview>(PageProperty, TitleProperty, SelectedBoxProperty);
+        AffectsMeasure<TechScreenPreview>(PageProperty);
+    }
 
     public TechScreenPage? Page
     {
@@ -176,7 +181,7 @@ public sealed class TechScreenPreview : Control
         context.FillRectangle(Background, new Rect(0, 0, ScreenWidth, ScreenHeight));
         context.FillRectangle(Header, new Rect(0, 0, ScreenWidth, HeaderHeight));
         context.DrawLine(Line, new Point(0, HeaderHeight), new Point(ScreenWidth, HeaderHeight));
-        DrawText(context, Title, 26, HeaderText, new Rect(585, 3, 750, 80), center: true);
+        DrawText(context, Title, 26, HeaderText, new Rect((ScreenWidth - 750) / 2, 3, 750, 80), center: true);
         if (Page is not { } page)
         {
             return;
