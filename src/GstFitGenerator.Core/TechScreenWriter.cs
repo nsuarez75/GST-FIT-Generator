@@ -21,6 +21,7 @@ public static class TechScreenWriter
         var screen = doc.Root!.Element("Hmi.Screen.Screen")!;
         Set(screen, "Name", Screen.Name(project.ScreenPrefix, page.Number));
         Set(screen, "Number", Number(Screen.HmiNumber(project.ScreenPrefix, page.Number) ?? page.Number));
+        Fit(screen, page.Style);
 
         // Subtítulo: el texto número N de la lista CO_Traceability_ID, que es la descripción de Screen Names.
         var subtitle = screen.Descendants("Hmi.Screen.Property").Single(p => p.Element("AttributeList")?.Element("Name")?.Value == "ProcessValue");
@@ -29,13 +30,15 @@ public static class TechScreenWriter
         var items = screen.Descendants("Hmi.Screen.ScreenLayer")
             .Single(l => l.Element("AttributeList")?.Element("Index")?.Value == "0")
             .Element("ObjectList")!;
+        // Los botones de pantalla anterior/siguiente van a los lados del título, que está centrado.
+        int center = Center(page.Style);
         if (plan.Neighbour(page, -1) is { } previous)
         {
-            items.AddFirst(NavButton(project, previous, "btnPreviousScreen", 510, "CC_ArrowLeftDoppel_24x24"));
+            items.AddFirst(NavButton(project, previous, "btnPreviousScreen", 510 + center, "CC_ArrowLeftDoppel_24x24"));
         }
         if (plan.Neighbour(page, 1) is { } next)
         {
-            items.AddFirst(NavButton(project, next, "btnNextScreen", 1342, "CC_ArrowRightDoppel_24x24"));
+            items.AddFirst(NavButton(project, next, "btnNextScreen", 1342 + center, "CC_ArrowRightDoppel_24x24"));
         }
 
         int box = 0, row = 0, tab = 10;
@@ -62,6 +65,44 @@ public static class TechScreenWriter
         }
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n" + doc.Root.ToString(SaveOptions.DisableFormatting).ReplaceLineEndings("\r\n") + "\r\n";
     }
+
+    // La plantilla es de una pantalla de 1920x966. Con otra resolución, la pantalla toma la del estilo (si no es la del
+    // panel, TIA se cierra al importarla) y la parte fija se recoloca: el ScreenLocking y la línea de la cabecera a todo
+    // lo ancho (y alto), los botones de la cabecera pegados a la derecha y el título y el subtítulo centrados.
+    private static void Fit(XElement screen, TechScreenStyle s)
+    {
+        Set(screen, "Width", Number(s.ScreenWidth));
+        Set(screen, "Height", Number(s.ScreenHeight));
+        int right = s.ScreenWidth - TechScreenStyle.DefaultScreenWidth;
+        foreach (var item in screen.Descendants().Where(e => e.Element("AttributeList")?.Element("ObjectName") is not null))
+        {
+            switch (item.Element("AttributeList")!.Element("ObjectName")!.Value)
+            {
+                case "fpScreenLocking":
+                    Set(item, "Width", Number(s.ScreenWidth));
+                    Set(item, "Height", Number(s.ScreenHeight - (TechScreenStyle.DefaultScreenHeight - 964)));
+                    break;
+                case "linLineHeader":
+                    Set(item, "Width", Number(s.ScreenWidth));
+                    break;
+                case "btnLegend":
+                case "btnInterlock":
+                case "btnI4.0":
+                    Shift(item, right);
+                    break;
+                case "txtTitleScreen":
+                case "outSubtitleScreen":
+                    Shift(item, Center(s));
+                    break;
+            }
+        }
+    }
+
+    // Lo que se mueve lo centrado respecto a la plantilla de 1920 de ancho.
+    private static int Center(TechScreenStyle s) => (s.ScreenWidth - TechScreenStyle.DefaultScreenWidth) / 2;
+
+    private static void Shift(XElement item, int dx) =>
+        Set(item, "Left", Number(int.Parse(item.Element("AttributeList")!.Element("Left")!.Value, CultureInfo.InvariantCulture) + dx));
 
     private static XElement NavButton(Project project, TechScreenPage target, string name, int left, string icon)
     {

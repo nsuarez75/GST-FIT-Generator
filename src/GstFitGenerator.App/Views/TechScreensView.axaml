@@ -109,7 +109,18 @@
                             <NumericUpDown Value="{Binding FaceplateWidth}" Minimum="{Binding MinFaceplateWidth}" Maximum="{Binding MaxFaceplateWidth}" Increment="1" FormatString="0" Width="110" />
                         </StackPanel>
                     </WrapPanel>
-                    <TextBlock Classes="label" Text="{l:T 'Lienzo: márgenes de la zona donde van los recuadros (píxeles de la pantalla de 1920 × 966)'}" TextWrapping="Wrap" />
+                    <TextBlock Classes="label" Text="{l:T 'Resolución de la pantalla del HMI (la del panel: con otra, TIA se cierra al importar la pantalla)'}" TextWrapping="Wrap" />
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="18" LineSpacing="10">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="label" Text="{l:T 'Ancho'}" />
+                            <NumericUpDown Value="{Binding ScreenWidth}" Minimum="{Binding MinScreenSize}" Maximum="{Binding MaxScreenSize}" Increment="1" FormatString="0" Width="110" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="label" Text="{l:T 'Alto'}" />
+                            <NumericUpDown Value="{Binding ScreenHeight}" Minimum="{Binding MinScreenSize}" Maximum="{Binding MaxScreenSize}" Increment="1" FormatString="0" Width="110" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Classes="label" Text="{l:T 'Lienzo: márgenes de la zona donde van los recuadros, en píxeles de la pantalla'}" TextWrapping="Wrap" />
                     <WrapPanel Orientation="Horizontal" ItemSpacing="18" LineSpacing="10">
                         <StackPanel Spacing="4">
                             <TextBlock Classes="label" Text="{l:T 'Izquierda'}" />

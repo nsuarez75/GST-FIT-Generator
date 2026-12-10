@@ -283,6 +283,92 @@ public class TechScreenTests
         Assert.All(label.Descendants("FontSize"), f => Assert.Equal("20", f.Value));
     }
 
+    private static Dictionary<string, (int Left, int Top, int Width, int Height)> Placed(XDocument doc) =>
+        doc.Descendants().Where(e => e.Element("AttributeList")?.Element("ObjectName") is not null && e.Element("AttributeList")!.Element("Left") is not null)
+            .ToDictionary(e => e.Element("AttributeList")!.Element("ObjectName")!.Value, e =>
+            {
+                int Get(string a) => int.Parse(e.Element("AttributeList")!.Element(a)!.Value);
+                return (Get("Left"), Get("Top"), Get("Width"), Get("Height"));
+            });
+
+    private static (int Width, int Height) ScreenSize(XDocument doc)
+    {
+        var a = doc.Root!.Element("Hmi.Screen.Screen")!.Element("AttributeList")!;
+        return (int.Parse(a.Element("Width")!.Value), int.Parse(a.Element("Height")!.Value));
+    }
+
+    [Fact]
+    public void Xml_DefaultResolution_IsTheTemplate()
+    {
+        var project = WithStart();
+        var plan = TechScreens.Plan(project);
+        var doc = XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[0]));
+
+        Assert.Equal((1920, 966), ScreenSize(doc));
+        var placed = Placed(doc);
+        Assert.Equal((0, 0, 1920, 964), placed["fpScreenLocking"]);
+        Assert.Equal(1784, placed["btnLegend"].Left);
+        Assert.Equal(585, placed["txtTitleScreen"].Left);
+        Assert.Equal(686, placed["outSubtitleScreen"].Left);
+        Assert.Equal(1920, placed["linLineHeader"].Width);
+    }
+
+    [Fact]
+    public void Xml_Resolution_SizesScreenAndMovesFixedParts()
+    {
+        var project = WithStart();
+        for (var f = 0; f < 60; f++)
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                project.References[0].Features.Add(FakeProject.Make($"F{f}_{i}", 1, 30000 + f * 10 + i, FakeProject.Fx($"{6000 + f}FIX01", $"{6000 + f}R1")));
+            }
+        }
+        project.TechScreens.Style.ScreenWidth = 1280;
+        project.TechScreens.Style.ScreenHeight = 1024;
+        var plan = TechScreens.Plan(project);
+        var doc = XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[0]));
+
+        Assert.Equal((1280, 1024), ScreenSize(doc));
+        var placed = Placed(doc);
+        Assert.Equal((0, 0, 1280, 1022), placed["fpScreenLocking"]);
+        Assert.Equal(1280, placed["linLineHeader"].Width);
+        // Botones de la cabecera pegados a la derecha; título, subtítulo y flechas, centrados.
+        Assert.Equal(1144, placed["btnLegend"].Left);
+        Assert.Equal(1007, placed["btnInterlock"].Left);
+        Assert.Equal(870, placed["btnI4.0"].Left);
+        Assert.Equal(265, placed["txtTitleScreen"].Left);
+        Assert.Equal(366, placed["outSubtitleScreen"].Left);
+        Assert.Equal(1022, placed["btnNextScreen"].Left);
+        // Los recuadros caben en el lienzo de esa pantalla.
+        Assert.All(plan.Pages.SelectMany(p => p.Boxes), b => Assert.True(b.Right <= 1280 - 16 && b.Bottom <= 1024 - 126));
+    }
+
+    [Fact]
+    public void Xml_1920x1080_OnlyChangesHeight()
+    {
+        var project = WithStart();
+        project.TechScreens.Style.ScreenHeight = 1080;
+        var plan = TechScreens.Plan(project);
+        var doc = XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[0]));
+
+        Assert.Equal((1920, 1080), ScreenSize(doc));
+        Assert.Equal((0, 0, 1920, 1078), Placed(doc)["fpScreenLocking"]);
+        Assert.Equal(1784, Placed(doc)["btnLegend"].Left);
+        Assert.Equal(1080 - 126, plan.Pages[0].Style.AreaBottom);
+    }
+
+    [Fact]
+    public void Resolution_IsSavedWithTheProject()
+    {
+        var project = WithStart();
+        project.TechScreens.Style.ScreenHeight = 1080;
+        var back = Storage.FromJson<Project>(Storage.ToJson(project));
+        Assert.Equal(1080, back.TechScreens.Style.ScreenHeight);
+        // Un proyecto guardado sin resolución sigue con la de antes.
+        Assert.Equal(966, Storage.FromJson<TechScreenStyle>("{}").ScreenHeight);
+    }
+
     [Fact]
     public void Clamp_StyleOutOfRange_AdjustsValues()
     {

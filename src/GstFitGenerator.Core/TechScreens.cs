@@ -1,7 +1,7 @@
 // Pantallas de techs del HMI: reparte las features de cada referencia (y las reservas) en recuadros por Fixture,
 // con una columna por Asset, y los recuadros en pantallas desde la pantalla de inicio de cada referencia.
 // Primero van los recuadros retocados a mano (TechBoxEdit) y luego los demás, en los huecos que queden.
-// Calcula posiciones en píxeles de la pantalla de 1920x966; la vista previa y el XML usan las mismas.
+// Calcula posiciones en píxeles de la pantalla (la resolución del estilo); la vista previa y el XML usan las mismas.
 using System.Globalization;
 
 namespace GstFitGenerator.Core;
@@ -86,6 +86,8 @@ public static class TechScreens
             TitleBack = style.TitleBack,
             TitleFore = style.TitleFore,
             LabelFore = style.LabelFore,
+            ScreenWidth = Math.Clamp(style.ScreenWidth, TechScreenStyle.MinScreenSize, TechScreenStyle.MaxScreenSize),
+            ScreenHeight = Math.Clamp(style.ScreenHeight, TechScreenStyle.MinScreenSize, TechScreenStyle.MaxScreenSize),
             TitleFontSize = Math.Clamp(style.TitleFontSize, TechScreenStyle.MinFontSize, TechScreenStyle.MaxFontSize),
             LabelFontSize = Math.Clamp(style.LabelFontSize, TechScreenStyle.MinFontSize, TechScreenStyle.MaxFontSize),
             BoxGap = Math.Clamp(style.BoxGap, 0, TechScreenStyle.MaxBoxGap),
@@ -118,6 +120,8 @@ public static class TechScreens
             TitleFore = s.TitleFore,
             LabelFore = s.LabelFore,
             BoxGap = s.BoxGap,
+            ScreenWidth = s.ScreenWidth,
+            ScreenHeight = s.ScreenHeight,
             MarginLeft = s.MarginLeft,
             MarginTop = s.MarginTop,
             MarginRight = s.MarginRight,

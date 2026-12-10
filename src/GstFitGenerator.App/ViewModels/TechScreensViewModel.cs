@@ -97,6 +97,22 @@ public sealed partial class TechScreensViewModel : EditableViewModel
         set => EditStyle(Style.BoxGap, value, (s, v) => s.BoxGap = v);
     }
 
+    public int MinScreenSize => TechScreenStyle.MinScreenSize;
+    public int MaxScreenSize => TechScreenStyle.MaxScreenSize;
+
+    // Resolución de la pantalla del HMI: la del panel donde se importan las pantallas.
+    public decimal ScreenWidth
+    {
+        get => Style.ScreenWidth;
+        set => EditStyle(Style.ScreenWidth, value, (s, v) => s.ScreenWidth = v);
+    }
+
+    public decimal ScreenHeight
+    {
+        get => Style.ScreenHeight;
+        set => EditStyle(Style.ScreenHeight, value, (s, v) => s.ScreenHeight = v);
+    }
+
     public int MaxMargin => TechScreenStyle.MaxMargin;
     public int MinFaceplateWidth => TechScreenStyle.MinFaceplateWidth;
     public int MaxFaceplateWidth => TechScreenStyle.MaxFaceplateWidth;
@@ -150,7 +166,12 @@ public sealed partial class TechScreensViewModel : EditableViewModel
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ResetStyle()
     {
-        Session.Change("tech-style-reset", () => Session.Project.TechScreens.Style = new());
+        // La resolución es la del panel, no un gusto: se conserva.
+        Session.Change("tech-style-reset", () => Session.Project.TechScreens.Style = new()
+        {
+            ScreenWidth = Style.ScreenWidth,
+            ScreenHeight = Style.ScreenHeight,
+        });
         OnPropertyChanged(nameof(TitleFontSize));
         OnPropertyChanged(nameof(LabelFontSize));
         OnPropertyChanged(nameof(RowHeight));
