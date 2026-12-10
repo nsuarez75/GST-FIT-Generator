@@ -5,11 +5,11 @@ using GstFitGenerator.Core;
 
 namespace GstFitGenerator.App.ViewModels;
 
-// Pantallas de techs: pantalla de inicio de cada referencia y de las reservas, nombres cortos de Fixtures y
-// Assets, avisos del reparto y vista previa de cada pantalla.
+// Pantallas de techs: en qué pantalla va cada recuadro (Fixture de una referencia, o reservas), nombres cortos de
+// Fixtures y Assets, avisos y errores del reparto y vista previa de cada pantalla.
 public sealed partial class TechScreensViewModel : EditableViewModel
 {
-    public ObservableCollection<TechStartRowViewModel> Starts { get; } = [];
+    public ObservableCollection<TechSlotRowViewModel> Slots { get; } = [];
     public ObservableCollection<ShortNameRowViewModel> ShortNames { get; } = [];
     public ObservableCollection<string> Warnings { get; } = [];
     public ObservableCollection<string> Errors { get; } = [];
@@ -30,11 +30,6 @@ public sealed partial class TechScreensViewModel : EditableViewModel
     public TechScreensViewModel(Session session) : base(session)
     {
         var project = session.Project;
-        foreach (var reference in project.References.OrderBy(r => r.Number))
-        {
-            Starts.Add(new TechStartRowViewModel(session, L.T("Referencia {0}", reference.Number), reference.Number, Refresh));
-        }
-        Starts.Add(new TechStartRowViewModel(session, L.T("Reservas"), null, Refresh));
 
         // Solo los Fixtures y Assets que salen en las pantallas: los del primer grupo de cada feature con tecnología.
         var uses = project.References
@@ -209,17 +204,17 @@ public sealed partial class TechScreensViewModel : EditableViewModel
 
     public string SelectedBoxTitle => SelectedBox?.Title ?? "";
 
-    // Pantallas de la referencia del recuadro y, al final, «Pantalla nueva».
-    public IReadOnlyList<string> BoxScreenOptions { get; private set; } = [];
+    // «—» (no sale) y las pantallas 01…24.
+    public IReadOnlyList<string> BoxScreenOptions { get; } = TechSlotRowViewModel.ScreenOptions(L.T("—"));
 
     public int BoxScreenIndex
     {
-        get => BoxPage?.Index ?? -1;
+        get => BoxPage?.Number ?? -1;
         set
         {
-            if (!_selecting && BoxPage is { } page && SelectedBox is { } box && value >= 0 && value != page.Index)
+            if (!_selecting && BoxPage is { } page && SelectedBox is { } box && value >= 0 && value != page.Number)
             {
-                EditBox("tech-box-screen", () => TechScreenEdits.ToScreen(Session.Project, page, box, value));
+                EditBox("tech-box-screen", () => TechScreenEdits.ToScreen(Session.Project, page, box, value == 0 ? null : value));
             }
         }
     }
@@ -355,14 +350,9 @@ public sealed partial class TechScreensViewModel : EditableViewModel
         try
         {
             SelectedBox = box;
-            var page = BoxPage;
-            BoxScreenOptions = page is null
-                ? []
-                : [.. Pages.Where(p => p.Page.Reference == page.Reference).Select(p => p.Page.Number.ToString("00", CultureInfo.InvariantCulture)), L.T("Pantalla nueva")];
             SplitAsset = SplitOptions.FirstOrDefault();
             OnPropertyChanged(nameof(HasSelectedBox));
             OnPropertyChanged(nameof(SelectedBoxTitle));
-            OnPropertyChanged(nameof(BoxScreenOptions));
             OnPropertyChanged(nameof(BoxScreenIndex));
             OnPropertyChanged(nameof(BoxLeft));
             OnPropertyChanged(nameof(BoxTop));
@@ -411,6 +401,7 @@ public sealed partial class TechScreensViewModel : EditableViewModel
             : null;
         SelectedPage = withBox ?? Pages.FirstOrDefault(p => p.Page.Number == selected) ?? Pages.FirstOrDefault();
         HasPages = Pages.Count > 0;
+        UpdateSlots(plan);
         Warnings.Clear();
         foreach (var warning in plan.Warnings)
         {
@@ -424,51 +415,66 @@ public sealed partial class TechScreensViewModel : EditableViewModel
         HasWarnings = Warnings.Count > 0;
         HasErrors = Errors.Count > 0;
     }
+
+    // Las filas se actualizan en su sitio si siguen siendo los mismos recuadros (al cambiar una pantalla, el
+    // desplegable que se está usando no se rehace); si cambian (partir, otras features), se rehacen.
+    private void UpdateSlots(TechScreenPlan plan)
+    {
+        if (Slots.Count == plan.Slots.Count && Slots.Zip(plan.Slots).All(x => x.First.Is(x.Second)))
+        {
+            foreach (var (row, slot) in Slots.Zip(plan.Slots))
+            {
+                row.Update(slot);
+            }
+            return;
+        }
+        Slots.Clear();
+        foreach (var slot in plan.Slots)
+        {
+            Slots.Add(new TechSlotRowViewModel(Session, slot, Refresh));
+        }
+    }
 }
 
-// Pantalla de inicio de una referencia (Reference con valor) o de las reservas (Reference null).
-public sealed class TechStartRowViewModel(Session session, string label, int? reference, Action changed) : EditableViewModel(session)
+// Un recuadro (o una parte «(cont.)») y su pantalla: «—» no sale (en una parte, va con la primera) o 01…24.
+public sealed class TechSlotRowViewModel(Session session, TechBoxSlot slot, Action changed) : EditableViewModel(session)
 {
-    public string Label { get; } = label;
+    private TechBoxSlot _slot = slot;
 
-    // Opción 0: no sale en pantallas; las demás, la pantalla 1…24.
-    public IReadOnlyList<string> Options { get; } =
-        [L.T("No"), .. Enumerable.Range(1, Core.Screen.Count).Select(n => n.ToString("00", CultureInfo.InvariantCulture))];
+    public static IReadOnlyList<string> ScreenOptions(string none) =>
+        [none, .. Enumerable.Range(1, Core.Screen.Count).Select(n => n.ToString("00", CultureInfo.InvariantCulture))];
+
+    public string Reference => _slot.Reference == 0 ? L.T("Reservas") : $"Ref{_slot.Reference}";
+    public string Title => _slot.Title;
+    public int Features => _slot.Features;
+    public bool IsPart => _slot.Part > 0;
+    public bool IsHidden => _slot.ShownIn is null;
+
+    public IReadOnlyList<string> Options { get; } = ScreenOptions(slot.Part > 0 ? L.T("Con la 1.ª parte") : L.T("—"));
 
     public int SelectedIndex
     {
-        get => (reference is int r
-            ? Session.Project.TechScreens.ReferenceStarts.TryGetValue(r, out var start) ? start : (int?)null
-            : Session.Project.TechScreens.ReservesStart) ?? 0;
+        get => _slot.Page ?? 0;
         set
         {
-            if (value < 0 || !Edit(SelectedIndex, value, Set))
+            if (value < 0 || value == SelectedIndex)
             {
                 return;
             }
+            Session.Change("tech-slot-page", () => TechScreenEdits.Assign(Session.Project, _slot, value == 0 ? null : value));
             changed();
         }
     }
 
-    private void Set(int index)
+    public bool Is(TechBoxSlot other) => other.Reference == _slot.Reference && other.Key == _slot.Key && other.Part == _slot.Part;
+
+    public void Update(TechBoxSlot slot)
     {
-        var settings = Session.Project.TechScreens;
-        int? start = index == 0 ? null : index;
-        if (reference is int r)
-        {
-            if (start is int s)
-            {
-                settings.ReferenceStarts[r] = s;
-            }
-            else
-            {
-                settings.ReferenceStarts.Remove(r);
-            }
-        }
-        else
-        {
-            settings.ReservesStart = start;
-        }
+        _slot = slot;
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Features));
+        OnPropertyChanged(nameof(IsHidden));
+        OnPropertyChanged(nameof(SelectedIndex));
     }
 }
 

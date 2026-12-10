@@ -161,7 +161,7 @@ public sealed class MainWindowTests : IDisposable
             }
             if (main.Editor is TechScreensViewModel techScreens)
             {
-                techScreens.Starts[0].SelectedIndex = 7;
+                AssignAll(techScreens, "Ref1", 7);
             }
             Shot(window, $"{(int)kind:00}-{kind}-{suffix}");
         }
@@ -706,6 +706,15 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal("W3", editor.Selected!.Feature.ClientReference);
     }
 
+    // Todos los recuadros (primeras partes) de una referencia a una pantalla, desde la tabla.
+    private static void AssignAll(TechScreensViewModel screens, string reference, int page)
+    {
+        foreach (var slot in screens.Slots.Where(s => s.Reference == reference && !s.IsPart).ToList())
+        {
+            slot.SelectedIndex = page;
+        }
+    }
+
     [AvaloniaFact]
     public async Task TechScreens_PlanAndShortNames_UpdatesAndUndoes()
     {
@@ -714,16 +723,21 @@ public sealed class MainWindowTests : IDisposable
         var screens = Assert.IsType<TechScreensViewModel>(main.Editor);
         Assert.False(screens.HasPages);
 
-        screens.Starts[0].SelectedIndex = 7;
-        screens.Starts[1].SelectedIndex = 7;
+        AssignAll(screens, "Ref1", 7);
+        AssignAll(screens, "Ref2", 8);
         screens.ShortNames.First(s => s.Name == "1000R1").ShortName = "R10.1";
 
         Assert.Equal([7, 8], screens.Pages.Select(p => p.Page.Number));
-        Assert.Single(screens.Warnings);
-        // Lo elegido no cambia: solo se corre en el reparto, con su aviso.
-        Assert.Equal(7, main.Session.Project.TechScreens.ReferenceStarts[2]);
+        Assert.Empty(screens.Errors);
         Assert.Contains(screens.SelectedPage!.Page.Boxes[0].Rows, r => r.Text == "R10.1 - W1");
 
+        // Un recuadro de la Ref2 en la pantalla de la Ref1: error.
+        screens.Slots.First(s => s.Reference == "Ref2").SelectedIndex = 7;
+        Assert.True(screens.HasErrors);
+
+        // Deshacer: primero la pantalla, luego el nombre corto.
+        main.UndoCommand.Execute(null);
+        Assert.False(Assert.IsType<TechScreensViewModel>(main.Editor).HasErrors);
         main.UndoCommand.Execute(null);
         Assert.False(main.Session.Project.TechScreens.ShortNames.ContainsKey("1000R1"));
     }
@@ -734,20 +748,21 @@ public sealed class MainWindowTests : IDisposable
         var (window, main, _) = await Open();
         main.SelectedNode = main.FindNode(NavKind.TechScreens);
         var screens = Assert.IsType<TechScreensViewModel>(main.Editor);
-        screens.Starts[0].SelectedIndex = 7;
+        AssignAll(screens, "Ref1", 7);
         Dispatcher.UIThread.RunJobs();
 
         var box = screens.SelectedPage!.Page.Boxes.Single(b => b.Title == "4000FIX01");
         screens.OnBoxClicked(box);
         Assert.True(screens.HasSelectedBox);
-        Assert.Equal(["07", "Pantalla nueva"], screens.BoxScreenOptions);
+        Assert.Equal(25, screens.BoxScreenOptions.Count);
+        Assert.Equal(7, screens.BoxScreenIndex);
 
         screens.OnBoxDragged(box, 1001, 501);
         Assert.Equal((1000m, 504m), (screens.BoxLeft, screens.BoxTop));
         Shot(window, "14-mover-recuadro");
 
-        // A una pantalla nueva: la vista previa se va con él.
-        screens.BoxScreenIndex = 1;
+        // A otra pantalla: la vista previa se va con él.
+        screens.BoxScreenIndex = 8;
         Assert.Equal(8, screens.SelectedPage!.Page.Number);
         Assert.Equal("4000FIX01", screens.SelectedBoxTitle);
 
@@ -764,26 +779,26 @@ public sealed class MainWindowTests : IDisposable
         main.SelectedNode = main.FindNode(NavKind.TechScreens);
         Dispatcher.UIThread.RunJobs();
         var screens = Assert.IsType<TechScreensViewModel>(main.Editor);
-        screens.Starts[0].SelectedIndex = 7;
+        AssignAll(screens, "Ref1", 7);
         Dispatcher.UIThread.RunJobs();
         TechScreenBox Box(string title) => screens.SelectedPage!.Page.Boxes.Single(b => b.Title == title);
 
-        // 3000FIX01 y 4000FIX01 a una pantalla nueva (la 08).
+        // 3000FIX01 y 4000FIX01 a la 08.
         screens.OnBoxClicked(Box("3000FIX01"));
-        screens.BoxScreenIndex = 1;
+        screens.BoxScreenIndex = 8;
         Dispatcher.UIThread.RunJobs();
         screens.SelectedPage = screens.Pages.Single(p => p.Page.Number == 7);
         Dispatcher.UIThread.RunJobs();
         screens.OnBoxClicked(Box("4000FIX01"));
         Dispatcher.UIThread.RunJobs();
-        screens.BoxScreenIndex = 1;
+        screens.BoxScreenIndex = 8;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(8, screens.SelectedPage!.Page.Number);
 
-        // 3000FIX01 vuelve a la primera; luego, en la 08, se elige 4000FIX01 sin tocar nada.
+        // 3000FIX01 vuelve a la 07; luego, en la 08, se elige 4000FIX01 sin tocar nada.
         screens.OnBoxClicked(Box("3000FIX01"));
         Dispatcher.UIThread.RunJobs();
-        screens.BoxScreenIndex = 0;
+        screens.BoxScreenIndex = 7;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(7, screens.SelectedPage!.Page.Number);
         screens.SelectedPage = screens.Pages.Single(p => p.Page.Number == 8);
@@ -793,7 +808,7 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.Equal(8, screens.SelectedPage!.Page.Number);
         Assert.Contains(screens.SelectedPage.Page.Boxes, b => b.Title == "4000FIX01");
-        Assert.Equal(1, screens.BoxScreenIndex);
+        Assert.Equal(8, screens.BoxScreenIndex);
     }
 
     [AvaloniaFact]
@@ -802,7 +817,7 @@ public sealed class MainWindowTests : IDisposable
         var (window, main, _) = await Open();
         main.SelectedNode = main.FindNode(NavKind.TechScreens);
         var screens = Assert.IsType<TechScreensViewModel>(main.Editor);
-        screens.Starts[0].SelectedIndex = 7;
+        AssignAll(screens, "Ref1", 7);
         Dispatcher.UIThread.RunJobs();
         var box = screens.SelectedPage!.Page.Boxes.Single(b => b.Title == "1000FIX01");
 
@@ -858,7 +873,7 @@ public sealed class MainWindowTests : IDisposable
         var (window, main, _) = await Open();
         main.SelectedNode = main.FindNode(NavKind.TechScreens);
         var screens = Assert.IsType<TechScreensViewModel>(main.Editor);
-        screens.Starts[0].SelectedIndex = 7;
+        AssignAll(screens, "Ref1", 7);
 
         screens.Colors[0].Color = Avalonia.Media.Color.FromRgb(255, 240, 200);
         screens.RowHeight = 60;

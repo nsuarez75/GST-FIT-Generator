@@ -144,10 +144,6 @@ public sealed class Screen
 
 public sealed class TechScreenSettings
 {
-    // Pantalla de inicio (1…24) de cada referencia, por número de referencia. La que no está no sale en pantallas.
-    public Dictionary<int, int> ReferenceStarts { get; set; } = [];
-    // Pantalla de inicio de las reservas de todas las referencias. Null: las reservas no salen en pantallas.
-    public int? ReservesStart { get; set; }
     // Nombre corto de cada Asset o Fixture (1000R1 -> R10.1) para los textos de las pantallas.
     public Dictionary<string, string> ShortNames { get; set; } = [];
 
@@ -155,7 +151,7 @@ public sealed class TechScreenSettings
 
     public TechScreenStyle Style { get; set; } = new();
 
-    // Retoques a mano de los recuadros: dónde va cada uno y cómo se parte. Lo que no está aquí se coloca solo.
+    // Retoques de los recuadros: en qué pantalla va cada uno, dónde y cómo se parte. Un recuadro sin pantalla no sale.
     public List<TechBoxEdit> BoxEdits { get; set; } = [];
 }
 
@@ -177,8 +173,8 @@ public sealed class TechBoxEdit
 public sealed class TechBoxPart
 {
     public int Part { get; set; }
-    // Pantalla dentro de las de su referencia: 0 es la primera.
-    public int? Screen { get; set; }
+    // Pantalla (1…24) donde va. Sin ella, la parte 0 no sale y las demás van con la parte 0.
+    public int? Page { get; set; }
     // Posición en píxeles; sin ella, el recuadro busca hueco en su pantalla.
     public int? Left { get; set; }
     public int? Top { get; set; }

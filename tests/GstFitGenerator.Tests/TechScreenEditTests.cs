@@ -10,9 +10,9 @@ public class TechScreenEditTests
     {
         var project = FakeProject.Create();
         project.ScreenPrefix = "CO_0000_100";
-        project.TechScreens.ReferenceStarts[1] = 7;
         // Un segundo Asset en 1000FIX01, para poder partirlo.
         project.References[0].Features.Add(FakeProject.Make("W8", 1, 10008, FakeProject.Fx("1000FIX01", "1000R2")));
+        FakeProject.Screen(project, 1, 7);
         return project;
     }
 
@@ -41,12 +41,12 @@ public class TechScreenEditTests
     }
 
     [Fact]
-    public void ToScreen_NewScreen_MovesBox()
+    public void ToScreen_OtherScreen_MovesBox()
     {
         var project = Project();
         var (page, box) = Find(project, "4000FIX01");
 
-        TechScreenEdits.ToScreen(project, page, box, 1);
+        TechScreenEdits.ToScreen(project, page, box, 8);
 
         var plan = TechScreens.Plan(project);
         Assert.Equal([7, 8], plan.Pages.Select(p => p.Number));
@@ -85,8 +85,11 @@ public class TechScreenEditTests
         Assert.Equal(1, second.Part);
         Assert.Equal(["1000R2"], second.Assets);
 
-        TechScreenEdits.ToScreen(project, plan.Pages[0], second, 1);
+        TechScreenEdits.ToScreen(project, plan.Pages[0], second, 8);
         Assert.Equal("1000FIX01 (cont.)", Assert.Single(TechScreens.Plan(project).Pages[1].Boxes).Title);
+        // Sin pantalla propia, la parte vuelve con la primera.
+        TechScreenEdits.ToScreen(project, TechScreens.Plan(project).Pages[1], TechScreens.Plan(project).Pages[1].Boxes[0], null);
+        Assert.Equal([7], TechScreens.Plan(project).Pages.Select(p => p.Number));
     }
 
     [Fact]
@@ -134,7 +137,7 @@ public class TechScreenEditTests
     }
 
     [Fact]
-    public void AutoPlace_EditedBox_RemovesEdits()
+    public void AutoPlace_EditedBox_RemovesEditsButKeepsScreen()
     {
         var project = Project();
         var auto = Find(project, "3000FIX01").Box;
@@ -146,7 +149,8 @@ public class TechScreenEditTests
 
         var back = Find(project, "3000FIX01").Box;
         Assert.Equal((auto.Left, auto.Top, false), (back.Left, back.Top, back.IsManual));
-        Assert.Empty(project.TechScreens.BoxEdits);
+        var part = Assert.Single(project.TechScreens.BoxEdits.Single(e => e.Key == "3000FIX01").Parts);
+        Assert.Equal((7, null, null), (part.Page, part.Left, part.Top));
     }
 
     [Fact]

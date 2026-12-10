@@ -5,6 +5,29 @@ namespace GstFitGenerator.Tests;
 // Proyecto inventado para los tests: nada sale de datos reales.
 internal static class FakeProject
 {
+    // Asigna a la pantalla todos los recuadros de una referencia (0: reservas) que no tienen pantalla.
+    public static void Screen(Project project, int reference, int page)
+    {
+        foreach (var slot in TechScreens.Plan(project).Slots.Where(s => s.Reference == reference && s.Part == 0 && s.Page is null))
+        {
+            TechScreenEdits.Assign(project, slot, page);
+        }
+    }
+
+    // Reparte los recuadros de una referencia desde la pantalla first: cada uno en la primera que tenga sitio.
+    public static void Spread(Project project, int reference, int first)
+    {
+        var page = first;
+        foreach (var slot in TechScreens.Plan(project).Slots.Where(s => s.Reference == reference && s.Part == 0).ToList())
+        {
+            TechScreenEdits.Assign(project, slot, page);
+            if (TechScreens.Plan(project).Errors.Count > 0)
+            {
+                TechScreenEdits.Assign(project, slot, ++page);
+            }
+        }
+    }
+
     public static Catalog Catalog() => new()
     {
         Types =
