@@ -255,6 +255,7 @@ public static partial class L
         ["Lienzo: márgenes de la zona donde van los recuadros, en píxeles de la pantalla"] = "Canvas: margins of the area where the boxes go, in screen pixels",
         ["Tamaño de las pantallas del HMI: el de las pantallas de ese panel en TIA (su plantilla), no la resolución del panel. Con otro, TIA se cierra al importar."] = "Size of the HMI screens: that of the screens of that panel in TIA (its template), not the panel resolution. With another one, TIA closes when importing.",
         ["Alto"] = "Height",
+        ["Listas de textos del HMI (XML)"] = "HMI text lists (XML)",
         ["Con la 1.ª parte"] = "With the 1st part",
         ["Elige la pantalla de algún recuadro para ver la vista previa."] = "Choose the screen of some box to see the preview.",
         ["PANTALLA"] = "SCREEN",

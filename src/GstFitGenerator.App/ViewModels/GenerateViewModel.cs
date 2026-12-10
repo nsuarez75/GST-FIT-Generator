@@ -51,6 +51,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     public bool ConfigReferenceFb { get => _options.ConfigReferenceFb; set => SetOption(_options.ConfigReferenceFb, value, v => _options.ConfigReferenceFb = v); }
     public bool CheckTechDb { get => _options.CheckTechDb; set => SetOption(_options.CheckTechDb, value, v => _options.CheckTechDb = v); }
     public bool TechScreens { get => _options.TechScreens; set => SetOption(_options.TechScreens, value, v => _options.TechScreens = v); }
+    public bool TextLists { get => _options.TextLists; set => SetOption(_options.TextLists, value, v => _options.TextLists = v); }
 
     private void SetOption(bool current, bool value, Action<bool> set, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {

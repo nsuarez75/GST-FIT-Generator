@@ -6,7 +6,7 @@ Acordada en la entrevista del 2026-10-27. El vocabulario está en `GLOSSARY.md`.
 
 App de escritorio en .NET 10 con Avalonia donde se crean los datos del FIT de una pieza (proyecto, referencias, features, tecnologías, locations, auxiliares, Screen Names y control de versiones) y que, a partir de ellos, genera:
 
-- La **plantilla Excel** que hasta ahora se rellenaba a mano, con todas sus hojas y las columnas calculadas (V-Z y AD-AK).
+- La **plantilla Excel** que hasta ahora se rellenaba a mano, con todas sus hojas y las columnas calculadas (V-Z). Las listas de textos del HMI que iban en AD-AK salen ahora en XML (#71).
 - A partir de esos datos: el **Excel FIT** para la plataforma I4 de GESTAMP, `User_TableInfo_DB.db`, `User_Config_Reference_FB.awl`, `CheckTechTemplate_DB.db` y los `CheckTechTemplate_DB_Init_<fixture>.scl`.
 
 ## Interfaz
@@ -26,7 +26,7 @@ App de escritorio en .NET 10 con Avalonia donde se crean los datos del FIT de un
 
 - Tiene un nombre (por ejemplo `ABC_XYZ`), una planta (`Plant`, columna A) y una línea (`Line`, columna B).
 - Admite hasta 32 referencias, que es el máximo del FB.
-- Tecnologías del proyecto: de la 0 a la 10, con el nombre editable. La 0 es «No technology» y la 10 es la última posible. Dan la lista `CO_Traceability_Tech` (AJ-AK).
+- Tecnologías del proyecto: de la 0 a la 10, con el nombre editable. La 0 es «No technology» y la 10 es la última posible. Dan la lista de textos `CO_Traceability_Tech`.
 - Cada tipo de feature del catálogo tiene, dentro del proyecto, el número de tecnología que le corresponde.
 - Locations del proyecto: nombre y número. Al editar features se elige por nombre; en lo generado se escribe el número.
 
@@ -64,7 +64,7 @@ App de escritorio en .NET 10 con Avalonia donde se crean los datos del FIT de un
 
 - Son un tipo comodín que se elige a mano: «Reserva de <tecnología>».
 - Cuentan para pointers, offsets y tamaños.
-- No salen en el Excel FIT, en el FB ni en `CheckTechTemplate`. En las listas del HMI (AD-AK) salen con su offset, el texto `Reserva`, FeatureId 0 y sin LayoutName.
+- No salen en el Excel FIT, en el FB ni en `CheckTechTemplate`. En las listas de textos del HMI salen con su offset, el texto `Reserva`, FeatureId 0 y sin LayoutName.
 - Una reserva se convierte en feature real cambiándole el tipo. Si el tipo nuevo es de la misma tecnología, conserva su pointer.
 
 ## Tamaños
@@ -124,7 +124,7 @@ Acordado en la entrevista del 2026-10-28.
 
 - Botón «Importar plantilla Excel»: crea un proyecto a partir de una plantilla como las de hasta ahora (hojas `PLC-RefN`, `PLC-Aux`, `Screens Names`, `Feature Type Table` y `Control Versiones`).
 - Los tipos de feature que no estén en el catálogo se añaden a él. Si un número ya existe con otro texto, se queda el del catálogo y la app enseña las diferencias.
-- La tecnología de cada tipo y la lista de tecnologías (AJ-AK) pasan al proyecto.
+- La tecnología de cada tipo pasa al proyecto, y también la lista de tecnologías (AJ-AK) si la plantilla la tiene (las generadas desde #71 ya no la llevan: se quedan los nombres de serie).
 - FeatureId con ceros delante (#51): si la plantilla o el FIT lo traen como texto con ceros (`00132`), el proyecto guarda sus cifras («Cifras del FeatureId» en Proyecto; 0 = sin ceros) y la app, el Excel FIT y la plantilla lo escriben así. El código de PLC lleva el número.
 - Valen las plantillas en inglés: en `Control Versiones` la cabecera puede ser `Fecha` o `Date`. La revisión se toma de `_rev<N>_` o de `_v<N>` al final del nombre del archivo (#46).
 
@@ -138,7 +138,8 @@ Acordado en la entrevista del 2026-10-28.
 ## Generar
 
 - Casillas para elegir qué se genera: Plantilla Excel, Excel FIT, `User_TableInfo_DB`, `User_Config_Reference_FB`, `CheckTechTemplate_DB` y Pantallas de trazabilidad (XML).
-- Plantilla Excel: una hoja `PLC-RefN` por referencia, con los grupos de fixture seguidos (solo los que usa esa referencia, al menos uno, desplazando las columnas siguientes; #49), V-Z (Feature Type, Tech, Pointer, Main Pointer, Offset) y AD-AK (las cuatro listas para el HMI) en la plantilla de siempre, con 4 grupos. Además lleva las hojas `PLC-Aux`, `Screens Names`, `Feature Type Table` y `Control Versiones`.
+- Plantilla Excel: una hoja `PLC-RefN` por referencia, con los grupos de fixture seguidos (solo los que usa esa referencia, al menos uno, desplazando las columnas siguientes; #49), V-Z (Feature Type, Tech, Pointer, Main Pointer, Offset) en la plantilla de siempre, con 4 grupos. Las cuatro listas del HMI (antes AD-AK) ya no van en la plantilla (#71). Además lleva las hojas `PLC-Aux`, `Screens Names`, `Feature Type Table` y `Control Versiones`.
+- Listas de textos del HMI (#71): casilla «Listas de textos del HMI (XML)», en la subcarpeta `Listas de textos`. Cuatro XML para importar en TIA: `CO_Traceability_Tech_Description` (offset → FeatureReference Client o `Reserva`), `CO_Traceability_Tech_ID` (offset → FeatureId; 0 en reservas), `CO_Traceability_Tech_Place` (offset → LayoutName del primer Fixture) y `CO_Traceability_Tech` (número → nombre de la tecnología). Todas las referencias en la misma lista, ordenadas por valor; el offset va como número (0102001 → 102001). El texto es el mismo en los tres idiomas del proyecto de TIA (es-ES, en-US, de-DE).
 - Excel FIT, `User_TableInfo_DB` (`TableInfo_1…N`, una tabla por cada columna de fixture usada), `User_Config_Reference_FB` y `CheckTechTemplate_DB` con sus init SCL: el número de tecnología se escribe siempre con 2 cifras (`Tech02`, `Tech10`).
 
 ## Decisiones técnicas

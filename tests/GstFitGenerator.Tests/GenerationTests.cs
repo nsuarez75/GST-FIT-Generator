@@ -129,7 +129,8 @@ public class GenerationTests
             Layout.Rows(project).Select(r => (r.Offset, r.Feature.ClientReference, r.Feature.FeatureId, r.Feature.IsReserve, r.Feature.Fixtures.Count)),
             Layout.Rows(p).Select(r => (r.Offset, r.Feature.ClientReference, r.Feature.FeatureId, r.Feature.IsReserve, r.Feature.Fixtures.Count)));
         Assert.Equal(5, p.References[0].Features.Max(f => f.Fixtures.Count));
-        Assert.Equal("Arco", p.TechnologyName(2));
+        // Los nombres de las tecnologías ya no van en la plantilla (#71): salen los de serie.
+        Assert.Equal(new Project().TechnologyName(2), p.TechnologyName(2));
         Assert.Equal("Pantalla uno", p.Screens[0].Description);
         Assert.Equal(new DateOnly(2026, 1, 15), p.Versions.Single().Date);
         Assert.Equal(100, p.Auxiliaries.Single().FeatureId);
@@ -143,7 +144,7 @@ public class GenerationTests
 
         Assert.Equal(16, new TemplateLayout(4).Client);
         Assert.Equal(19, layout.Client);
-        Assert.Equal(33, layout.HmiLists);
+        Assert.Equal(25, layout.FeatureType);
         Assert.Contains((16, "Fixture_5"), layout.Headers());
     }
 
@@ -176,8 +177,8 @@ public class GenerationTests
 
         Assert.Equal(XLColor.FromHtml("#156082"), reference.Cell(1, 1).Style.Fill.BackgroundColor);
         Assert.Equal(XLColor.White, reference.Cell(1, 1).Style.Font.FontColor);
-        Assert.True(reference.Cell(1, layout.HmiLists).IsMerged());
-        Assert.Equal(XLColor.FromHtml("#C2F1C8"), reference.Cell(1, layout.HmiLists).Style.Fill.BackgroundColor);
+        // Las listas del HMI ya no van en la plantilla (#71): nada después de Offset.
+        Assert.True(reference.Row(1).Cells(layout.FeatureType + 5, layout.FeatureType + 20).All(c => c.IsEmpty()));
         Assert.Equal(XLColor.FromHtml("#D9D9D9"), reference.Cell(2, 1).Style.Fill.BackgroundColor);
         Assert.NotEqual(XLColor.FromHtml("#D9D9D9"), reference.Cell(3, 1).Style.Fill.BackgroundColor);
         Assert.Equal(XLColor.FromHtml("#1F4E79"), book.Worksheet("Feature Type Table").Cell(1, 1).Style.Fill.BackgroundColor);
@@ -232,6 +233,7 @@ public class GenerationTests
             Assert.Contains(Path.Combine(folder, "CheckTech_DB", "CheckTechTemplate_DB_Init_1000FIX02.scl"), written);
             Assert.Contains(Path.Combine(folder, "TableInfo_DB", "User_TableInfo_DB.db"), written);
             Assert.Contains(Path.Combine(folder, "Config_Reference_FB", "User_Config_Reference_FB.awl"), written);
+            Assert.Equal(4, written.Count(f => Path.GetDirectoryName(f) == Path.Combine(folder, "Listas de textos")));
             Assert.Single(written, f => Path.GetDirectoryName(f) == Path.Combine(folder, "Plantilla"));
             Assert.All(written, f => Assert.True(File.Exists(f)));
             Assert.False(Directory.Exists(Path.Combine(folder, "FIT")));
