@@ -9,7 +9,7 @@ public class TechScreenTests
     {
         var project = FakeProject.Create();
         project.ScreenPrefix = "CO_0000_100";
-        project.TechScreens.ReferenceStarts[reference] = start;
+        FakeProject.Screen(project, reference, start);
         return project;
     }
 
@@ -63,6 +63,7 @@ public class TechScreenTests
         var features = project.References[0].Features;
         features.Add(FakeProject.Make("SIN_FX", 1, 10010));
         features.Add(new Feature { ClientReference = "SIN_TECH", Type = 999 });
+        FakeProject.Screen(project, 1, 7);
 
         var plan = TechScreens.Plan(project);
 
@@ -89,6 +90,7 @@ public class TechScreenTests
         {
             project.References[0].Features.Add(FakeProject.Make($"X{i}", 1, 20000 + i, FakeProject.Fx("5000FIX01", "5000R1")));
         }
+        FakeProject.Screen(project, 1, 7);
 
         var box = TechScreens.Plan(project).Pages[0].Boxes.Single(b => b.Title == "5000FIX01");
 
@@ -96,60 +98,90 @@ public class TechScreenTests
         Assert.True(box.Rows.Max(r => r.Top) + new TechScreenStyle().FaceplateHeight <= new TechScreenStyle().AreaBottom);
     }
 
+    private static void ManyFixtures(Project project, int count = 60)
+    {
+        // Muchos fixtures de un Asset cada uno, que no caben en una pantalla.
+        for (var f = 0; f < count; f++)
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                project.References[0].Features.Add(FakeProject.Make($"F{f}_{i}", 1, 30000 + f * 10 + i, FakeProject.Fx($"{6000 + f}FIX01", $"{6000 + f}R1")));
+            }
+        }
+    }
+
     [Fact]
-    public void Plan_ReferenceDoesNotFit_ShiftsAndWarns()
+    public void Plan_BoxesDoNotFit_ErrorAndNoNextScreen()
+    {
+        var project = WithStart();
+        ManyFixtures(project);
+        FakeProject.Screen(project, 1, 7);
+
+        var plan = TechScreens.Plan(project);
+
+        // Todos siguen en la 7, aunque no quepan: no pasan solos a la siguiente.
+        Assert.Equal([7], plan.Pages.Select(p => p.Number));
+        Assert.Contains(plan.Errors, e => e.StartsWith("Pantalla 7") && e.Contains("no cabe"));
+    }
+
+    [Fact]
+    public void Plan_TwoReferencesInOneScreen_Error()
     {
         var project = WithStart(1, 7);
         var second = Storage.Clone(project.References[0]);
         second.Number = 2;
         project.References.Add(second);
-        project.TechScreens.ReferenceStarts[2] = 7;
-        // Muchos fixtures de un Asset cada uno para que la Ref1 necesite más de una pantalla.
-        for (var f = 0; f < 60; f++)
-        {
-            for (var i = 0; i < 10; i++)
-            {
-                project.References[0].Features.Add(FakeProject.Make($"F{f}_{i}", 1, 30000 + f * 10 + i, FakeProject.Fx($"{6000 + f}FIX01", $"{6000 + f}R1")));
-            }
-        }
+        FakeProject.Screen(project, 2, 7);
 
+        Assert.Contains(TechScreens.Plan(project).Errors, e => e.StartsWith("Pantalla 7") && e.Contains("Ref1") && e.Contains("Ref2"));
+
+        var slot = TechScreens.Plan(project).Slots.First(s => s.Reference == 2);
+        project.TechScreens.BoxEdits.RemoveAll(e => e.Reference == 2);
+        FakeProject.Screen(project, 2, 9);
         var plan = TechScreens.Plan(project);
-
-        var ref1 = plan.Pages.Where(p => p.Reference == 1).Select(p => p.Number).ToList();
-        var ref2 = plan.Pages.Where(p => p.Reference == 2).Select(p => p.Number).ToList();
-        Assert.True(ref1.Count > 1);
-        Assert.Equal(ref1[^1] + 1, ref2[0]);
-        Assert.Contains(plan.Warnings, w => w.StartsWith("Ref2"));
-    }
-
-    [Fact]
-    public void Plan_PastScreen24_ReturnsError()
-    {
-        var plan = TechScreens.Plan(WithStart(1, 24));
         Assert.Empty(plan.Errors);
-
-        var project = WithStart(1, 24);
-        for (var f = 0; f < 60; f++)
-        {
-            for (var i = 0; i < 10; i++)
-            {
-                project.References[0].Features.Add(FakeProject.Make($"F{f}_{i}", 1, 30000 + f * 10 + i, FakeProject.Fx($"{6000 + f}FIX01", $"{6000 + f}R1")));
-            }
-        }
-
-        Assert.Single(TechScreens.Plan(project).Errors);
+        Assert.Equal([(7, 1), (9, 2)], plan.Pages.Select(p => (p.Number, p.Reference)));
     }
 
     [Fact]
-    public void Plan_Reserves_OnlyWithStartScreen()
+    public void Plan_UnassignedOrOutOfRange_WarnsOrErrors()
+    {
+        var project = FakeProject.Create();
+        var plan = TechScreens.Plan(project);
+        Assert.Empty(plan.Pages);
+        Assert.Contains(plan.Warnings, w => w.StartsWith("Ref1") && w.Contains("sin pantalla") && w.Contains("1000FIX01"));
+
+        TechScreenEdits.Assign(project, plan.Slots.First(), 25);
+        Assert.Contains(TechScreens.Plan(project).Errors, e => e.Contains("25"));
+    }
+
+    [Fact]
+    public void Plan_SameFeatureCount_SameSize()
+    {
+        var project = FakeProject.Create();
+        // 3000FIX01 y 4000FIX01 tienen una feature cada uno, con textos de largo distinto.
+        project.TechScreens.ShortNames["3000M1"] = "UN NOMBRE CORTO MUY LARGO";
+        FakeProject.Screen(project, 1, 7);
+
+        var boxes = TechScreens.Plan(project).Pages[0].Boxes;
+        var a = boxes.Single(b => b.Title == "3000FIX01");
+        var b = boxes.Single(b => b.Title == "4000FIX01");
+        Assert.Equal((a.Width, a.Height), (b.Width, b.Height));
+        Assert.NotEqual(a.Width, boxes.Single(x => x.Title == "1000FIX01").Width);
+    }
+
+    [Fact]
+    public void Plan_Reserves_OnlyWithScreen()
     {
         var project = WithStart();
         project.References[0].Features.Add(new Feature { ReserveTechnology = 2 });
         project.Technologies[2].Name = "Arco";
 
-        Assert.DoesNotContain(TechScreens.Plan(project).Pages, p => p.IsReserves);
+        var plan = TechScreens.Plan(project);
+        Assert.DoesNotContain(plan.Pages, p => p.IsReserves);
+        Assert.Contains(plan.Warnings, w => w.StartsWith("Reservas"));
 
-        project.TechScreens.ReservesStart = 20;
+        FakeProject.Screen(project, 0, 20);
         var reserves = Assert.Single(TechScreens.Plan(project).Pages, p => p.IsReserves);
 
         Assert.Equal(20, reserves.Number);
@@ -160,8 +192,8 @@ public class TechScreenTests
     public void FillDescriptions_EmptyOnes_FillsOnlyThose()
     {
         var project = WithStart();
-        project.TechScreens.ReservesStart = 9;
         project.References[0].Features.Add(new Feature { ReserveTechnology = 2 });
+        FakeProject.Screen(project, 0, 9);
         project.Screens[8].Description = "Mía";
 
         Assert.True(TechScreens.FillDescriptions(project, TechScreens.Plan(project)));
@@ -205,15 +237,12 @@ public class TechScreenTests
     [Fact]
     public void Xml_SeveralPages_ButtonsLinkSameReference()
     {
-        var project = WithStart();
-        for (var f = 0; f < 60; f++)
-        {
-            for (var i = 0; i < 10; i++)
-            {
-                project.References[0].Features.Add(FakeProject.Make($"F{f}_{i}", 1, 30000 + f * 10 + i, FakeProject.Fx($"{6000 + f}FIX01", $"{6000 + f}R1")));
-            }
-        }
+        var project = FakeProject.Create();
+        project.ScreenPrefix = "CO_0000_100";
+        ManyFixtures(project);
+        FakeProject.Spread(project, 1, 7);
         var plan = TechScreens.Plan(project);
+        Assert.Empty(plan.Errors);
 
         var first = XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[0]));
         var second = XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[1]));
@@ -221,6 +250,19 @@ public class TechScreenTests
         Assert.Equal("CO_0000_107_Traceability_08", Target(first, "btnNextScreen"));
         Assert.Null(Target(first, "btnPreviousScreen"));
         Assert.Equal("CO_0000_106_Traceability_07", Target(second, "btnPreviousScreen"));
+    }
+
+    [Fact]
+    public void Xml_ScreensWithGap_ButtonsLinkNextOfSameReference()
+    {
+        var project = WithStart();
+        var plan = TechScreens.Plan(project);
+        TechScreenEdits.Assign(project, plan.Slots.Single(s => s.Key == "4000FIX01"), 12);
+        plan = TechScreens.Plan(project);
+
+        Assert.Equal([7, 12], plan.Pages.Select(p => p.Number));
+        Assert.Equal("CO_0000_111_Traceability_12", Target(XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[0])), "btnNextScreen"));
+        Assert.Equal("CO_0000_106_Traceability_07", Target(XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[1])), "btnPreviousScreen"));
     }
 
     [Fact]
@@ -326,7 +368,10 @@ public class TechScreenTests
         }
         project.TechScreens.Style.ScreenWidth = 1280;
         project.TechScreens.Style.ScreenHeight = 1024;
+        project.TechScreens.BoxEdits.Clear();
+        FakeProject.Spread(project, 1, 7);
         var plan = TechScreens.Plan(project);
+        Assert.Empty(plan.Errors);
         var doc = XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[0]));
 
         Assert.Equal((1280, 1024), ScreenSize(doc));
@@ -400,9 +445,10 @@ public class TechScreenTests
     [Fact]
     public void FromJson_NoStyle_UsesDefault()
     {
+        // Un proyecto de antes de #68, con pantalla de inicio: se abre, y sus recuadros quedan sin pantalla.
         var project = Storage.FromJson<Project>("""{ "name": "X", "techScreens": { "referenceStarts": { "1": 7 } } }""");
 
         Assert.Equal(new TechScreenStyle().BoxBack, project.TechScreens.Style.BoxBack);
-        Assert.Equal(7, project.TechScreens.ReferenceStarts[1]);
+        Assert.Empty(project.TechScreens.BoxEdits);
     }
 }

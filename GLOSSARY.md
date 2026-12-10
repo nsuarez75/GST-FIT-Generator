@@ -20,7 +20,7 @@ Vocabulario del proyecto. Se completa durante la entrevista inicial.
 - **Screen Names**: nombres de las 24 pantallas de trazabilidad del HMI. El nombre de la pantalla n es `<prefijo>_<número+n−1>_Traceability_NN`; la descripción es el subtítulo de la pantalla (lista `CO_Traceability_ID`).
 - **Pantalla de techs**: pantalla de trazabilidad del HMI con un faceplate `TechLayout` por feature, que enseña el estado de su tecnología. La genera la app como XML para importar en TIA.
 - **Recuadro**: grupo de una pantalla de techs con las features de un Fixture (o, en la pantalla de reservas, las reservas de una referencia y tecnología). Dentro, una columna por Asset.
-- **Pantalla de inicio**: primera pantalla de techs de una referencia (o de las reservas). Si la referencia anterior no cabe, la siguiente se corre a la primera libre.
+- **Pantalla de un recuadro**: pantalla de techs (1…24) donde va un recuadro; se elige por recuadro. Una pantalla es de una sola referencia; un recuadro sin pantalla no sale. (Sustituye a la antigua «pantalla de inicio» por referencia, #68.)
 - **Nombre corto**: nombre de un Asset o Fixture para las pantallas de techs (p. ej. `R10.1` en vez de `1000R1`). Si no tiene, se usa el real.
 - **Lienzo**: zona de la pantalla de techs donde van los recuadros, dada por cuatro márgenes en el estilo del proyecto.
 - **Tamaño de pantalla**: ancho y alto de las pantallas del HMI en el estilo del proyecto; el de las pantallas del panel en TIA (su plantilla), no su resolución (1920×1080 → 1920×965).

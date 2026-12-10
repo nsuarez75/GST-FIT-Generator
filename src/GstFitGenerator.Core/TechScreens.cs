@@ -1,6 +1,7 @@
 // Pantallas de techs del HMI: reparte las features de cada referencia (y las reservas) en recuadros por Fixture,
-// con una columna por Asset, y los recuadros en pantallas desde la pantalla de inicio de cada referencia.
-// Primero van los recuadros retocados a mano (TechBoxEdit) y luego los demás, en los huecos que queden.
+// con una columna por Asset. Cada recuadro va en la pantalla que se le asigna (TechBoxPart.Page) y, dentro de ella,
+// primero los movidos a mano y luego los demás en los huecos que queden; si no cabe, es un error. Los recuadros con
+// el mismo número de features tienen el mismo tamaño.
 // Calcula posiciones en píxeles de la pantalla (la resolución del estilo); la vista previa y el XML usan las mismas.
 using System.Globalization;
 
@@ -30,6 +31,14 @@ public sealed record TechScreenBox(string Title, int Left, int Top, int Width, i
     public int Bottom => Top + Height;
 }
 
+// Un recuadro (o una parte de uno) y la pantalla que tiene asignada: la lista de qué va en cada pantalla.
+public sealed record TechBoxSlot(int Reference, string Key, int Part, string Title, int Features, int? Page)
+{
+    public IReadOnlyList<string> FeatureIds { get; init; } = [];
+    // Pantalla donde sale: la suya o, en una parte «(cont.)» sin pantalla, la de la primera parte.
+    public int? ShownIn { get; init; }
+}
+
 public sealed class TechScreenPage
 {
     // Número de la pantalla (1…24), como en Screen Names.
@@ -50,15 +59,21 @@ public sealed class TechScreenPage
 public sealed class TechScreenPlan
 {
     public List<TechScreenPage> Pages { get; } = [];
+    // Todos los recuadros y sus partes, con su pantalla (o ninguna), en orden de referencia.
+    public List<TechBoxSlot> Slots { get; } = [];
     public List<string> Warnings { get; } = [];
     // Con errores no se pueden generar las pantallas.
     public List<string> Errors { get; } = [];
 
     public TechScreenPage? Find(int number) => Pages.FirstOrDefault(p => p.Number == number);
 
-    // Pantalla anterior o siguiente del mismo contenido (misma referencia, o reservas), para los botones.
-    public TechScreenPage? Neighbour(TechScreenPage page, int step) =>
-        Find(page.Number + step) is { } other && other.Reference == page.Reference ? other : null;
+    // Pantalla anterior o siguiente de la misma referencia (o de reservas), por número, para los botones.
+    public TechScreenPage? Neighbour(TechScreenPage page, int step)
+    {
+        var same = PagesOf(page.Reference).OrderBy(p => p.Number).ToList();
+        var i = same.IndexOf(page) + step;
+        return i >= 0 && i < same.Count ? same[i] : null;
+    }
 
     public IEnumerable<TechScreenPage> PagesOf(int reference) => Pages.Where(p => p.Reference == reference);
 }
@@ -137,47 +152,73 @@ public static class TechScreens
     public static TechScreenPlan Plan(Project project)
     {
         var plan = new TechScreenPlan();
-        var settings = project.TechScreens;
-        var style = Clamp(settings.Style);
-        var chains = new List<(int Start, int Reference, List<Box> Boxes)>();
+        var style = Clamp(project.TechScreens.Style);
+        var chains = new List<(int Reference, string Name, List<Box> Boxes)>();
         foreach (var reference in project.References.OrderBy(r => r.Number))
         {
-            if (settings.ReferenceStarts.TryGetValue(reference.Number, out var start))
-            {
-                chains.Add((start, reference.Number, ApplyEdits(project, reference.Number, ReferenceBoxes(project, reference, plan), plan, style)));
-            }
+            chains.Add((reference.Number, $"Ref{reference.Number}", ApplyEdits(project, reference.Number, ReferenceBoxes(project, reference, plan), plan, style)));
         }
-        if (settings.ReservesStart is int reservesStart)
+        chains.Add((0, L.T("Reservas"), ApplyEdits(project, 0, ReserveBoxes(project), plan, style)));
+
+        // Mismo número de features (y mismo tamaño %), mismo tamaño: el del mayor de ellos.
+        var sizes = chains.SelectMany(c => c.Boxes)
+            .GroupBy(b => (Features(b), ScaleOf(b)))
+            .ToDictionary(g => g.Key, g => (W: g.Max(b => NaturalSize(b, style).W), H: g.Max(b => NaturalSize(b, style).H)));
+
+        var byPage = new SortedDictionary<int, List<(int Reference, Box Box)>>();
+        foreach (var (reference, name, boxes) in chains)
         {
-            chains.Add((reservesStart, 0, ApplyEdits(project, 0, ReserveBoxes(project), plan, style)));
+            var unassigned = new List<string>();
+            int? first = null;
+            foreach (var box in boxes)
+            {
+                if (box.Part == 0)
+                {
+                    first = box.Placement?.Page;
+                }
+                var shownIn = box.Placement?.Page ?? (box.Part > 0 ? first : null);
+                plan.Slots.Add(new TechBoxSlot(reference, box.Key, box.Part, box.Title, Features(box), box.Placement?.Page)
+                {
+                    FeatureIds = box.FeatureIds,
+                    ShownIn = shownIn,
+                });
+                if (shownIn is not int number)
+                {
+                    unassigned.Add(box.Title);
+                    continue;
+                }
+                if (number < 1 || number > Screen.Count)
+                {
+                    plan.Errors.Add(L.T("{0}: «{1}» va en la pantalla {2} y solo hay de la 1 a la {3}.", name, box.Title, number, Screen.Count));
+                    continue;
+                }
+                if (!byPage.TryGetValue(number, out var list))
+                {
+                    byPage[number] = list = [];
+                }
+                list.Add((reference, box));
+            }
+            if (unassigned.Count > 0)
+            {
+                plan.Warnings.Add(L.T("{0}: {1} recuadro(s) sin pantalla, no salen: {2}.", name, unassigned.Count, string.Join(", ", unassigned)));
+            }
         }
 
-        var nextFree = 1;
-        foreach (var (start, reference, boxes) in chains.OrderBy(c => c.Start).ThenBy(c => c.Reference == 0).ThenBy(c => c.Reference))
+        var perReference = new Dictionary<int, int>();
+        foreach (var (number, items) in byPage)
         {
-            var name = reference == 0 ? L.T("Reservas") : $"Ref{reference}";
-            var pages = Pack(boxes, style, name, plan);
-            if (pages.Count == 0)
+            var references = items.Select(i => i.Reference).Distinct().ToList();
+            if (references.Count > 1)
             {
-                continue;
+                plan.Errors.Add(L.T("Pantalla {0}: tiene recuadros de {1}; cada pantalla es de una sola referencia.", number,
+                    string.Join(", ", references.Select(r => r == 0 ? L.T("Reservas") : $"Ref{r}"))));
             }
-            var first = Math.Max(start, nextFree);
-            if (first != start)
-            {
-                plan.Warnings.Add(L.T("{0}: empieza en la pantalla {1} en vez de en la {2}, porque la {2} ya está ocupada.", name, first, start));
-            }
-            var last = first + pages.Count - 1;
-            if (last > Screen.Count)
-            {
-                plan.Errors.Add(L.T("{0}: hacen falta pantallas hasta la {1} y solo hay {2}.", name, last, Screen.Count));
-            }
-            for (var i = 0; i < pages.Count && first + i <= Screen.Count; i++)
-            {
-                var page = new TechScreenPage { Number = first + i, Reference = reference, Index = i, Style = style };
-                page.Boxes.AddRange(pages[i]);
-                plan.Pages.Add(page);
-            }
-            nextFree = last + 1;
+            var reference = references[0];
+            var index = perReference.GetValueOrDefault(reference);
+            perReference[reference] = index + 1;
+            var page = new TechScreenPage { Number = number, Reference = reference, Index = index, Style = style };
+            page.Boxes.AddRange(Fit(items.Select(i => i.Box).ToList(), style, sizes, number, plan));
+            plan.Pages.Add(page);
         }
         return plan;
     }
@@ -373,81 +414,46 @@ public static class TechScreens
 
     // ---------------------------------------------------------------- colocación
 
-    // Columnas más bajas que esto no se prueban para meter un recuadro en un hueco.
-    private const int MinRowsPerColumn = 3;
-
     private sealed record Rect(int Left, int Top, int Width, int Height)
     {
         public int Right => Left + Width;
         public int Bottom => Top + Height;
     }
 
-    // Coloca los recuadros de una referencia. Primero los movidos a mano a su sitio, luego los que solo tienen
-    // pantalla en el primer hueco de esa pantalla y, por último, los demás en orden: cada uno en el hueco libre más
-    // arriba (y luego más a la izquierda) desde la pantalla del anterior; si no cabe con las columnas más altas,
-    // prueba con columnas más bajas; si aun así no cabe, pantalla siguiente. Un recuadro no se parte entre pantallas.
-    private static List<List<TechScreenBox>> Pack(List<Box> boxes, TechScreenStyle s, string name, TechScreenPlan plan)
+    // Coloca los recuadros de una pantalla: primero los movidos a mano a su sitio y luego los demás, en orden, cada
+    // uno en el hueco libre más arriba (y luego más a la izquierda). El que no cabe es un error: se deja en la esquina
+    // del lienzo para que se vea en la vista previa.
+    private static List<TechScreenBox> Fit(List<Box> boxes, TechScreenStyle s, Dictionary<(int, int), (int W, int H)> sizes, int number, TechScreenPlan plan)
     {
-        var pages = new List<List<TechScreenBox>>();
-        List<TechScreenBox> PageAt(int index)
-        {
-            while (pages.Count <= index)
-            {
-                pages.Add([]);
-            }
-            return pages[index];
-        }
-
-        foreach (var box in boxes.Where(b => b.Placement is { Screen: not null, Left: not null, Top: not null }))
+        var placed = new List<TechScreenBox>();
+        foreach (var box in boxes.Where(b => b.Placement is { Left: not null, Top: not null }))
         {
             var p = box.Placement!;
-            PageAt(p.Screen!.Value).Add(Place(box, Columns(box, Rows(box, s)), p.Left!.Value, p.Top!.Value, StyleOf(box, s), manual: true));
+            placed.Add(Place(box, Columns(box, Rows(box, s)), p.Left!.Value, p.Top!.Value, StyleOf(box, s), manual: true, sizes[(Features(box), ScaleOf(box))]));
         }
-        foreach (var box in boxes.Where(b => b.Placement is { Screen: not null } && (b.Placement.Left is null || b.Placement.Top is null)))
+        foreach (var box in boxes.Where(b => b.Placement?.Left is null || b.Placement.Top is null))
         {
-            var page = PageAt(box.Placement!.Screen!.Value);
-            page.Add(TryPlace(box, page, s) ?? Place(box, Columns(box, Rows(box, s)), s.AreaLeft, s.AreaTop, StyleOf(box, s), manual: true));
-        }
-        var cursor = 0;
-        foreach (var box in boxes.Where(b => b.Placement?.Screen is null))
-        {
-            while (true)
+            var size = sizes[(Features(box), ScaleOf(box))];
+            var spot = FindSpot(placed.Select(Of).ToList(), size.W, size.H, s);
+            if (spot is null)
             {
-                var page = PageAt(cursor);
-                if (TryPlace(box, page, s) is { } placed)
-                {
-                    page.Add(placed);
-                    break;
-                }
-                if (page.Count == 0)
-                {
-                    // En una pantalla vacía siempre se coloca, aunque se salga (un recuadro enorme): mejor verlo que perderlo.
-                    page.Add(Place(box, Columns(box, Rows(box, s)), s.AreaLeft, s.AreaTop, StyleOf(box, s), manual: false));
-                    break;
-                }
-                cursor++;
+                plan.Errors.Add(L.T("Pantalla {0}: «{1}» no cabe ({2} × {3}). Llévalo a otra pantalla o haz sitio.", number, box.Title, size.W, size.H));
             }
+            placed.Add(Place(box, Columns(box, Rows(box, s)), spot?.Left ?? s.AreaLeft, spot?.Top ?? s.AreaTop, StyleOf(box, s), manual: false, size));
         }
 
-        for (var i = 0; i < pages.Count; i++)
+        foreach (var box in placed.Where(b => b.IsManual))
         {
-            if (pages[i].Count == 0)
+            if (box.Left < s.AreaLeft || box.Top < s.AreaTop || box.Right > s.AreaRight || box.Bottom > s.AreaBottom)
             {
-                plan.Warnings.Add(L.T("{0}: su pantalla {1} queda vacía.", name, i + 1));
+                plan.Warnings.Add(L.T("Pantalla {0}: «{1}» se sale del lienzo.", number, box.Title));
             }
-            foreach (var box in pages[i].Where(b => b.IsManual))
+            foreach (var other in placed.Where(o => o != box && Overlaps(Of(o), Of(box), 0)))
             {
-                if (box.Left < s.AreaLeft || box.Top < s.AreaTop || box.Right > s.AreaRight || box.Bottom > s.AreaBottom)
-                {
-                    plan.Warnings.Add(L.T("{0}: «{1}» se sale del lienzo de su pantalla {2}.", name, box.Title, i + 1));
-                }
-                foreach (var other in pages[i].Where(o => o != box && Overlaps(Of(o), Of(box), 0)))
-                {
-                    plan.Warnings.Add(L.T("{0}: «{1}» pisa a «{2}» en su pantalla {3}.", name, box.Title, other.Title, i + 1));
-                }
+                plan.Warnings.Add(L.T("Pantalla {0}: «{1}» pisa a «{2}».", number, box.Title, other.Title));
             }
         }
-        return pages;
+        return placed;
     }
 
     private static Rect Of(TechScreenBox b) => new(b.Left, b.Top, b.Width, b.Height);
@@ -459,24 +465,17 @@ public static class TechScreens
     // Filas por columna del recuadro: las del retoque o las que quepan.
     private static int Rows(Box box, TechScreenStyle s) => box.Placement?.RowsPerColumn is int r and > 0 ? r : RowsPerColumn(StyleOf(box, s));
 
-    private static TechScreenBox? TryPlace(Box box, List<TechScreenBox> page, TechScreenStyle s)
+    // Features del recuadro (filas) y su tamaño %: los recuadros con los mismos tienen el mismo tamaño.
+    private static int Features(Box box) => box.Groups.Sum(g => g.Items.Count);
+
+    private static int ScaleOf(Box box) => box.Placement?.Scale is int scale ? Math.Clamp(scale, MinScale, MaxScale) : 100;
+
+    // Tamaño del recuadro con sus columnas (las del retoque o las más altas que quepan).
+    private static (int W, int H) NaturalSize(Box box, TechScreenStyle s)
     {
+        var columns = Columns(box, Rows(box, s));
         var bs = StyleOf(box, s);
-        var taken = page.Select(Of).ToList();
-        var maxRows = box.Groups.Max(g => g.Items.Count);
-        var fixedRows = box.Placement?.RowsPerColumn is int r and > 0 ? r : (int?)null;
-        var from = fixedRows ?? Math.Min(RowsPerColumn(bs), maxRows);
-        var to = fixedRows ?? Math.Min(MinRowsPerColumn, maxRows);
-        for (var rows = from; rows >= to; rows--)
-        {
-            var columns = Columns(box, rows);
-            var (w, h) = (Width(columns, bs), Height(columns, bs));
-            if (FindSpot(taken, w, h, s) is { } spot)
-            {
-                return Place(box, columns, spot.Left, spot.Top, bs, manual: box.Placement is not null);
-            }
-        }
-        return null;
+        return (Width(columns, bs), Height(columns, bs));
     }
 
     // Hueco libre más arriba y más a la izquierda para un recuadro de w x h. Se prueban la esquina de la zona y,
@@ -506,7 +505,8 @@ public static class TechScreens
     private static bool Overlaps(Rect a, Rect b, int gap) =>
         a.Left < b.Right + gap && b.Left < a.Right + gap && a.Top < b.Bottom + gap && b.Top < a.Bottom + gap;
 
-    private static TechScreenBox Place(Box box, List<List<Item>> columns, int left, int top, TechScreenStyle s, bool manual)
+    // size: tamaño del recuadro, si es mayor que el de sus columnas (el de los que tienen sus mismas features).
+    private static TechScreenBox Place(Box box, List<List<Item>> columns, int left, int top, TechScreenStyle s, bool manual, (int W, int H)? size = null)
     {
         var rows = new List<TechScreenRow>();
         var x = left + Padding;
@@ -521,7 +521,7 @@ public static class TechScreens
             }
             x += labelWidth + LabelGap + s.FaceplateWidth + ColumnGap;
         }
-        return new TechScreenBox(box.Title, left, top, Width(columns, s), Height(columns, s), rows)
+        return new TechScreenBox(box.Title, left, top, Math.Max(Width(columns, s), size?.W ?? 0), Math.Max(Height(columns, s), size?.H ?? 0), rows)
         {
             Key = box.Key,
             Part = box.Part,
@@ -535,19 +535,18 @@ public static class TechScreens
     }
 }
 
-// Retoques a mano de los recuadros: mover, cambiar de pantalla, filas por columna, partir y volver a automático.
-// La referencia del retoque es la de las pantallas donde está el recuadro (0 en las de reservas).
+// Retoques de los recuadros: pantalla, mover, filas por columna, tamaño, partir y volver a automático. La referencia
+// del retoque es la del recuadro (0 en las reservas).
 public static class TechScreenEdits
 {
-    public static TechBoxEdit EditOf(Project project, TechScreenPage page, TechScreenBox box)
+    public static TechBoxEdit EditOf(Project project, int chain, string key, IReadOnlyList<string> featureIds)
     {
         var edits = project.TechScreens.BoxEdits;
-        var chain = page.Reference;
-        var edit = edits.FirstOrDefault(e => e.Reference == chain && e.Key == box.Key);
+        var edit = edits.FirstOrDefault(e => e.Reference == chain && e.Key == key);
         if (edit is null)
         {
             // Si el Fixture cambió de nombre, el retoque que tenía sigue siendo el suyo.
-            var ids = box.FeatureIds.ToHashSet();
+            var ids = featureIds.ToHashSet();
             edit = edits.FirstOrDefault(e => e.Reference == chain && e.FeatureIds.Any(ids.Contains) && e.FeatureIds.Count(ids.Contains) * 2 >= e.FeatureIds.Count);
             if (edit is null)
             {
@@ -555,12 +554,14 @@ public static class TechScreenEdits
                 edits.Add(edit);
             }
         }
-        edit.Key = box.Key;
-        edit.FeatureIds = [.. box.FeatureIds];
+        edit.Key = key;
+        edit.FeatureIds = [.. featureIds];
         return edit;
     }
 
-    private static TechBoxPart PartOf(TechBoxEdit edit, int part)
+    public static TechBoxEdit EditOf(Project project, TechScreenPage page, TechScreenBox box) => EditOf(project, page.Reference, box.Key, box.FeatureIds);
+
+    public static TechBoxPart PartOf(TechBoxEdit edit, int part)
     {
         var p = edit.Parts.FirstOrDefault(x => x.Part == part);
         if (p is null)
@@ -571,24 +572,32 @@ public static class TechScreenEdits
         return p;
     }
 
+    // Pantalla (1…24) de un recuadro o de una parte; null: la parte 0 deja de salir y las demás van con la parte 0.
+    // En la pantalla nueva busca hueco solo.
+    public static void Assign(Project project, TechBoxSlot slot, int? page)
+    {
+        var p = PartOf(EditOf(project, slot.Reference, slot.Key, slot.FeatureIds), slot.Part);
+        p.Page = page;
+        p.Left = null;
+        p.Top = null;
+    }
+
+    public static void ToScreen(Project project, TechScreenPage page, TechScreenBox box, int? number)
+    {
+        var p = PartOf(EditOf(project, page, box), box.Part);
+        p.Page = number;
+        p.Left = null;
+        p.Top = null;
+    }
+
     // Lo deja en (left, top) de su pantalla, ajustado a la rejilla, con las columnas que tiene ahora.
     public static void Move(Project project, TechScreenPage page, TechScreenBox box, int left, int top)
     {
         var p = PartOf(EditOf(project, page, box), box.Part);
-        p.Screen = page.Index;
+        p.Page = page.Number;
         p.Left = Snap(left);
         p.Top = Snap(top);
         p.RowsPerColumn ??= box.RowsPerColumn;
-    }
-
-    // Lo manda a otra pantalla de su referencia (screen: 0 es la primera; una más que las que hay, pantalla nueva),
-    // donde busca hueco solo.
-    public static void ToScreen(Project project, TechScreenPage page, TechScreenBox box, int screen)
-    {
-        var p = PartOf(EditOf(project, page, box), box.Part);
-        p.Screen = screen;
-        p.Left = null;
-        p.Top = null;
     }
 
     // Filas por columna; null vuelve a las que quepan. Se queda en su pantalla y en su sitio.
@@ -596,13 +605,13 @@ public static class TechScreenEdits
     {
         var p = PartOf(EditOf(project, page, box), box.Part);
         p.RowsPerColumn = rows is > 0 ? rows : null;
-        p.Screen ??= page.Index;
+        p.Page ??= page.Number;
         p.Left ??= box.Left;
         p.Top ??= box.Top;
     }
 
-    // Parte el recuadro antes de un Asset: ese Asset y los siguientes van a otra parte «(cont.)». Las partes que
-    // vienen detrás se vuelven a colocar solas.
+    // Parte el recuadro antes de un Asset: ese Asset y los siguientes van a otra parte «(cont.)», en la misma pantalla
+    // hasta que se le dé otra. Las partes que vienen detrás pierden sus retoques.
     public static void Split(Project project, TechScreenPage page, TechScreenBox box, string asset)
     {
         var edit = EditOf(project, page, box);
@@ -611,26 +620,45 @@ public static class TechScreenEdits
             edit.SplitBefore.Add(asset);
         }
         edit.Parts.RemoveAll(p => p.Part > box.Part);
+        PartOf(edit, box.Part).Page ??= page.Number;
     }
 
-    // Tamaño del recuadro en % (40 a 200). Se queda en su pantalla, en su sitio y con sus columnas: solo cambia
-    // de tamaño.
+    // Tamaño del recuadro en % (40 a 200). Se queda en su pantalla, en su sitio y con sus columnas.
     public static void Resize(Project project, TechScreenPage page, TechScreenBox box, int percent)
     {
         var p = PartOf(EditOf(project, page, box), box.Part);
         var scale = Math.Clamp(percent, TechScreens.MinScale, TechScreens.MaxScale);
         p.Scale = scale == 100 ? null : scale;
-        p.Screen ??= page.Index;
+        p.Page ??= page.Number;
         p.Left ??= box.Left;
         p.Top ??= box.Top;
         p.RowsPerColumn ??= box.RowsPerColumn;
     }
 
-    // Quita todos los retoques del recuadro (todas sus partes): vuelve a colocarse solo.
+    // Quita los retoques del recuadro (posición, filas, tamaño y partes) pero no su pantalla: vuelve a colocarse solo
+    // en ella.
     public static void Reset(Project project, TechScreenPage page, TechScreenBox box) =>
-        project.TechScreens.BoxEdits.Remove(EditOf(project, page, box));
+        Clear(EditOf(project, page, box), page.Number);
 
-    public static void ResetAll(Project project) => project.TechScreens.BoxEdits.Clear();
+    public static void ResetAll(Project project)
+    {
+        foreach (var edit in project.TechScreens.BoxEdits)
+        {
+            Clear(edit, null);
+        }
+        project.TechScreens.BoxEdits.RemoveAll(e => e.Parts.Count == 0);
+    }
+
+    private static void Clear(TechBoxEdit edit, int? page)
+    {
+        var first = edit.Parts.FirstOrDefault(p => p.Part == 0)?.Page ?? page;
+        edit.SplitBefore.Clear();
+        edit.Parts.Clear();
+        if (first is int number)
+        {
+            edit.Parts.Add(new TechBoxPart { Part = 0, Page = number });
+        }
+    }
 
     public static int Snap(int value) => (int)Math.Round(value / (double)TechScreens.Grid) * TechScreens.Grid;
 }

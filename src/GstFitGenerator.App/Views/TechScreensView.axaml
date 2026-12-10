@@ -9,29 +9,32 @@
         <StackPanel Margin="24,20" Spacing="14">
             <TextBlock Classes="h1" Text="{l:T 'Pantallas de techs'}" />
             <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                       Text="{l:T 'Pantallas de trazabilidad del HMI con un faceplate TechLayout por feature: un recuadro por Fixture y una columna por Asset. Cada referencia ocupa pantallas desde su pantalla de inicio; si no cabe, la siguiente se corre. Las reservas solo salen si tienen pantalla de inicio.'}" />
+                       Text="{l:T 'Pantallas de trazabilidad del HMI con un faceplate TechLayout por feature: un recuadro por Fixture y una columna por Asset. Elige la pantalla de cada recuadro: se colocan solos dentro de ella y, si no caben, sale un error. Una pantalla es de una sola referencia. Los recuadros sin pantalla no salen. Los que tienen el mismo número de features miden lo mismo.'}" />
 
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                <Border Classes="card" Padding="0" VerticalAlignment="Top" MinWidth="320">
+                <Border Classes="card" Padding="0" VerticalAlignment="Top" MinWidth="480" MaxHeight="320">
                     <DockPanel>
                         <Border DockPanel.Dock="Top" Classes="tablehead">
-                            <Grid ColumnDefinitions="*,110" ColumnSpacing="10">
-                                <TextBlock Classes="columnHeader" Text="{l:T 'CONTENIDO'}" />
-                                <TextBlock Grid.Column="1" Classes="columnHeader" Text="{l:T 'EMPIEZA EN'}" />
+                            <Grid ColumnDefinitions="80,*,70,130" ColumnSpacing="10">
+                                <TextBlock Classes="columnHeader" Text="{l:T 'REF.'}" />
+                                <TextBlock Grid.Column="1" Classes="columnHeader" Text="{l:T 'RECUADRO'}" />
+                                <TextBlock Grid.Column="2" Classes="columnHeader" Text="{l:T 'FEATURES'}" />
+                                <TextBlock Grid.Column="3" Classes="columnHeader" Text="{l:T 'PANTALLA'}" />
                             </Grid>
                         </Border>
-                        <ItemsControl ItemsSource="{Binding Starts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:TechStartRowViewModel">
-                                    <Border BorderBrush="{DynamicResource App.Border}" BorderThickness="0,1,0,0" Padding="14,6">
-                                        <Grid ColumnDefinitions="*,110" ColumnSpacing="10">
-                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                            <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedIndex="{Binding SelectedIndex}" HorizontalAlignment="Stretch" />
-                                        </Grid>
-                                    </Border>
+                        <ListBox Classes="table" ItemsSource="{Binding Slots}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TechSlotRowViewModel">
+                                    <Grid ColumnDefinitions="80,*,70,130" ColumnSpacing="10">
+                                        <TextBlock Classes="label" Text="{Binding Reference}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                   Classes.muted="{Binding IsHidden}" />
+                                        <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Features}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                        <ComboBox Grid.Column="3" ItemsSource="{Binding Options}" SelectedIndex="{Binding SelectedIndex}" HorizontalAlignment="Stretch" />
+                                    </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </DockPanel>
                 </Border>
 
@@ -169,7 +172,7 @@
             </Border>
 
             <TextBlock Classes="muted" FontSize="12" IsVisible="{Binding !HasPages}"
-                       Text="{l:T 'Elige la pantalla de inicio de alguna referencia para ver la vista previa.'}" />
+                       Text="{l:T 'Elige la pantalla de algún recuadro para ver la vista previa.'}" />
             <StackPanel Spacing="8" IsVisible="{Binding HasPages}">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <TextBlock Classes="label" Text="{l:T 'Vista previa'}" VerticalAlignment="Center" />
@@ -180,7 +183,7 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Grid.Column="2" Command="{Binding ResetAllBoxesCommand}" ToolTip.Tip="{l:T 'Quita todos los retoques: los recuadros vuelven a colocarse solos'}">
+                    <Button Grid.Column="2" Command="{Binding ResetAllBoxesCommand}" ToolTip.Tip="{l:T 'Quita todos los retoques menos la pantalla de cada recuadro: vuelven a colocarse solos en ella'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <c:Icon Kind="undo" />
                             <TextBlock Text="{l:T 'Recolocar todo automáticamente'}" />
@@ -188,7 +191,7 @@
                     </Button>
                 </Grid>
                 <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                           Text="{l:T 'Pulsa un recuadro para elegirlo y arrástralo para moverlo; arrastra su esquina inferior derecha para cambiar su tamaño. Lo que no toques se sigue colocando solo.'}" />
+                           Text="{l:T 'Pulsa un recuadro para elegirlo y arrástralo para moverlo; arrastra su esquina inferior derecha para cambiar su tamaño. Lo que no toques se sigue colocando solo en su pantalla.'}" />
 
                 <Border Classes="card" IsVisible="{Binding HasSelectedBox}">
                     <WrapPanel Orientation="Horizontal" ItemSpacing="18" LineSpacing="10">
@@ -226,7 +229,7 @@
                         </StackPanel>
                         <StackPanel Spacing="4">
                             <TextBlock Classes="label" Text=" " />
-                            <Button Command="{Binding ResetBoxCommand}" ToolTip.Tip="{l:T 'Quita los retoques de este recuadro (y sus partes)'}">
+                            <Button Command="{Binding ResetBoxCommand}" ToolTip.Tip="{l:T 'Quita los retoques de este recuadro (y sus partes) menos su pantalla'}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <c:Icon Kind="undo" />
                                     <TextBlock Text="{l:T 'Colocación automática'}" />
