@@ -66,9 +66,10 @@ public static class TechScreenWriter
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n" + doc.Root.ToString(SaveOptions.DisableFormatting).ReplaceLineEndings("\r\n") + "\r\n";
     }
 
-    // La plantilla es de una pantalla de 1920x966. Con otra resolución, la pantalla toma la del estilo (si no es la del
-    // panel, TIA se cierra al importarla) y la parte fija se recoloca: el ScreenLocking y la línea de la cabecera a todo
-    // lo ancho (y alto), los botones de la cabecera pegados a la derecha y el título y el subtítulo centrados.
+    // La plantilla es de una pantalla de 1920x966. Con otro tamaño, la pantalla toma el del estilo (si no es el de las
+    // pantallas del panel en TIA, TIA se cierra al importarla) y la parte fija se recoloca: el ScreenLocking y la línea de
+    // la cabecera a todo lo ancho (y alto), los botones de la cabecera pegados a la derecha y el título y el subtítulo
+    // centrados.
     private static void Fit(XElement screen, TechScreenStyle s)
     {
         Set(screen, "Width", Number(s.ScreenWidth));
@@ -80,7 +81,8 @@ public static class TechScreenWriter
             {
                 case "fpScreenLocking":
                     Set(item, "Width", Number(s.ScreenWidth));
-                    Set(item, "Height", Number(s.ScreenHeight - (TechScreenStyle.DefaultScreenHeight - 964)));
+                    // Como en la plantilla (964 en 966) y en las pantallas SICAR de 965 (964): sin llegar al borde de abajo.
+                    Set(item, "Height", Number(Math.Min(s.ScreenHeight - 1, 964 + Math.Max(0, s.ScreenHeight - TechScreenStyle.DefaultScreenHeight))));
                     break;
                 case "linLineHeader":
                     Set(item, "Width", Number(s.ScreenWidth));

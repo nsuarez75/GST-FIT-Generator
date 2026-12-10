@@ -100,7 +100,7 @@ public sealed partial class TechScreensViewModel : EditableViewModel
     public int MinScreenSize => TechScreenStyle.MinScreenSize;
     public int MaxScreenSize => TechScreenStyle.MaxScreenSize;
 
-    // Resolución de la pantalla del HMI: la del panel donde se importan las pantallas.
+    // Tamaño de las pantallas del HMI: el de las del panel en TIA (su plantilla de pantallas).
     public decimal ScreenWidth
     {
         get => Style.ScreenWidth;
@@ -166,7 +166,7 @@ public sealed partial class TechScreensViewModel : EditableViewModel
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ResetStyle()
     {
-        // La resolución es la del panel, no un gusto: se conserva.
+        // El tamaño de pantalla es el del panel, no un gusto: se conserva.
         Session.Change("tech-style-reset", () => Session.Project.TechScreens.Style = new()
         {
             ScreenWidth = Style.ScreenWidth,

@@ -344,8 +344,26 @@ public class TechScreenTests
         Assert.All(plan.Pages.SelectMany(p => p.Boxes), b => Assert.True(b.Right <= 1280 - 16 && b.Bottom <= 1024 - 126));
     }
 
+    // Panel de 1920x1080 en TIA V19: su plantilla CC_0000_ScreenTemplate y sus pantallas de trazabilidad miden 1920x965,
+    // con el ScreenLocking de 964 y el resto de la parte fija como en la plantilla de la app.
     [Fact]
-    public void Xml_1920x1080_OnlyChangesHeight()
+    public void Xml_1920x965_LikeTheSicarScreensOfThePanel()
+    {
+        var project = WithStart();
+        project.TechScreens.Style.ScreenHeight = 965;
+        var plan = TechScreens.Plan(project);
+        var doc = XDocument.Parse(TechScreenWriter.Write(project, plan, plan.Pages[0]));
+
+        Assert.Equal((1920, 965), ScreenSize(doc));
+        var placed = Placed(doc);
+        Assert.Equal((0, 0, 1920, 964), placed["fpScreenLocking"]);
+        Assert.Equal(1784, placed["btnLegend"].Left);
+        Assert.Equal(585, placed["txtTitleScreen"].Left);
+        Assert.Equal(965 - 126, plan.Pages[0].Style.AreaBottom);
+    }
+
+    [Fact]
+    public void Xml_TallerScreen_ScreenLockingGrows()
     {
         var project = WithStart();
         project.TechScreens.Style.ScreenHeight = 1080;
@@ -354,17 +372,15 @@ public class TechScreenTests
 
         Assert.Equal((1920, 1080), ScreenSize(doc));
         Assert.Equal((0, 0, 1920, 1078), Placed(doc)["fpScreenLocking"]);
-        Assert.Equal(1784, Placed(doc)["btnLegend"].Left);
-        Assert.Equal(1080 - 126, plan.Pages[0].Style.AreaBottom);
     }
 
     [Fact]
     public void Resolution_IsSavedWithTheProject()
     {
         var project = WithStart();
-        project.TechScreens.Style.ScreenHeight = 1080;
+        project.TechScreens.Style.ScreenHeight = 965;
         var back = Storage.FromJson<Project>(Storage.ToJson(project));
-        Assert.Equal(1080, back.TechScreens.Style.ScreenHeight);
+        Assert.Equal(965, back.TechScreens.Style.ScreenHeight);
         // Un proyecto guardado sin resolución sigue con la de antes.
         Assert.Equal(966, Storage.FromJson<TechScreenStyle>("{}").ScreenHeight);
     }

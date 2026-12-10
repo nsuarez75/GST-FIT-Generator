@@ -260,7 +260,7 @@ public static partial class L
         ["Alto de fila"] = "Row height",
         ["Separación entre recuadros"] = "Gap between boxes",
         ["Lienzo: márgenes de la zona donde van los recuadros, en píxeles de la pantalla"] = "Canvas: margins of the area where the boxes go, in screen pixels",
-        ["Resolución de la pantalla del HMI (la del panel: con otra, TIA se cierra al importar la pantalla)"] = "HMI screen resolution (the panel's: with another one, TIA closes when importing the screen)",
+        ["Tamaño de las pantallas del HMI: el de las pantallas de ese panel en TIA (su plantilla), no la resolución del panel. Con otro, TIA se cierra al importar."] = "Size of the HMI screens: that of the screens of that panel in TIA (its template), not the panel resolution. With another one, TIA closes when importing.",
         ["Alto"] = "Height",
         ["Ancho"] = "Width",
         ["ESTILO Y LIENZO"] = "STYLE AND CANVAS",

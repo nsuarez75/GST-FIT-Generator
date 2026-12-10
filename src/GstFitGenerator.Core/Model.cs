@@ -204,7 +204,8 @@ public sealed class TechScreenStyle
     public const int MinFaceplateWidth = 16;
     public const int MaxFaceplateWidth = 80;
 
-    // Ancho y alto de la pantalla del HMI: tienen que ser los del panel, o TIA se cierra al importar la pantalla.
+    // Ancho y alto de la pantalla del HMI: los de las pantallas del panel en TIA (los de su plantilla de pantallas, no la
+    // resolución del panel: un panel de 1920x1080 las tiene de 1920x965). Con otros, TIA se cierra al importar.
     public int ScreenWidth { get; set; } = DefaultScreenWidth;
     public int ScreenHeight { get; set; } = DefaultScreenHeight;
 

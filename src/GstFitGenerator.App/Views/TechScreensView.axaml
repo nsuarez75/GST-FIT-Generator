@@ -109,7 +109,7 @@
                             <NumericUpDown Value="{Binding FaceplateWidth}" Minimum="{Binding MinFaceplateWidth}" Maximum="{Binding MaxFaceplateWidth}" Increment="1" FormatString="0" Width="110" />
                         </StackPanel>
                     </WrapPanel>
-                    <TextBlock Classes="label" Text="{l:T 'Resolución de la pantalla del HMI (la del panel: con otra, TIA se cierra al importar la pantalla)'}" TextWrapping="Wrap" />
+                    <TextBlock Classes="label" Text="{l:T 'Tamaño de las pantallas del HMI: el de las pantallas de ese panel en TIA (su plantilla), no la resolución del panel. Con otro, TIA se cierra al importar.'}" TextWrapping="Wrap" />
                     <WrapPanel Orientation="Horizontal" ItemSpacing="18" LineSpacing="10">
                         <StackPanel Spacing="4">
                             <TextBlock Classes="label" Text="{l:T 'Ancho'}" />
