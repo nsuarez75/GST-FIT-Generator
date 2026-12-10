@@ -54,6 +54,7 @@
                             <CheckBox IsChecked="{Binding ConfigReferenceFb}"><TextBlock Text="{l:T 'FB User_Config_Reference_FB'}" /></CheckBox>
                             <CheckBox IsChecked="{Binding CheckTechDb}"><TextBlock Text="{l:T 'DB CheckTechTemplate_DB y sus SCL'}" /></CheckBox>
                             <CheckBox IsChecked="{Binding TechScreens}"><TextBlock Text="{l:T 'Pantallas de trazabilidad (XML)'}" /></CheckBox>
+                            <CheckBox IsChecked="{Binding TextLists}"><TextBlock Text="{l:T 'Listas de textos del HMI (XML)'}" /></CheckBox>
                         </StackPanel>
                     </Border>
 

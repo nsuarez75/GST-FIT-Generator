@@ -12,8 +12,9 @@ public sealed class GenerationOptions
     public bool ConfigReferenceFb { get; set; } = true;
     public bool CheckTechDb { get; set; } = true;
     public bool TechScreens { get; set; } = true;
+    public bool TextLists { get; set; } = true;
 
-    public bool Any => Template || FitExcel || TableInfoDb || ConfigReferenceFb || CheckTechDb || TechScreens;
+    public bool Any => Template || FitExcel || TableInfoDb || ConfigReferenceFb || CheckTechDb || TechScreens || TextLists;
 }
 
 public static class Generation
@@ -25,6 +26,7 @@ public static class Generation
     public const string ConfigReferenceFolder = "Config_Reference_FB";
     public const string CheckTechFolder = "CheckTech_DB";
     public const string TechScreensFolder = "Pantallas";
+    public const string TextListsFolder = "Listas de textos";
 
     // Rutas de los archivos que se escribirán, para avisar antes de sobrescribir.
     public static List<string> Planned(Project project, GenerationOptions options, string folder, DateOnly date)
@@ -55,6 +57,10 @@ public static class Generation
         if (options.TechScreens)
         {
             files.AddRange(Core.TechScreens.Plan(project).Pages.Select(p => Path.Combine(TechScreensFolder, TechScreenWriter.FileName(project, p))));
+        }
+        if (options.TextLists)
+        {
+            files.AddRange(TextListWriter.Lists(project).Select(l => Path.Combine(TextListsFolder, TextListWriter.FileName(l.Name))));
         }
         return files.Select(f => Path.Combine(folder, f)).ToList();
     }
@@ -127,6 +133,13 @@ public static class Generation
             foreach (var page in plan.Pages)
             {
                 Write(TechScreensFolder, TechScreenWriter.FileName(project, page), TechScreenWriter.Write(project, plan, page));
+            }
+        }
+        if (options.TextLists)
+        {
+            foreach (var (name, entries) in TextListWriter.Lists(project))
+            {
+                Write(TextListsFolder, TextListWriter.FileName(name), TextListWriter.Write(name, entries));
             }
         }
 

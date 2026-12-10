@@ -80,7 +80,6 @@ public static class ExcelWriters
     private static readonly XLColor TypesBlue = XLColor.FromHtml("#1F4E79");
     private static readonly XLColor VersionsDateBlue = XLColor.FromHtml("#4E95D9");
     private static readonly XLColor VersionsTextBlue = XLColor.FromHtml("#A6CAEC");
-    private static readonly XLColor HmiGreen = XLColor.FromHtml("#C2F1C8");
     private static readonly XLColor StripeGrey = XLColor.FromHtml("#D9D9D9");
     private const string BodyFont = "Aptos Narrow";
     private const string HeaderFont = "Calibri";
@@ -139,15 +138,6 @@ public static class ExcelWriters
         sheet.Row(1).Height = 32.25;
         HeaderStyle(sheet.Range(1, 1, 1, layout.FeatureType + 4));
         sheet.Range(1, 1, 1, layout.FeatureType + 4).Style.Alignment.WrapText = true;
-        // Cabeceras de las listas del HMI: dos columnas combinadas, en verde y con borde medio.
-        for (var c = layout.HmiLists; c <= layout.HmiLists + 6; c += 2)
-        {
-            var hmiHeader = sheet.Range(1, c, 1, c + 1);
-            hmiHeader.Merge();
-            hmiHeader.Style.Fill.BackgroundColor = HmiGreen;
-            hmiHeader.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
-            hmiHeader.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-        }
 
         var row = 2;
         foreach (var r in Layout.Rows(project, reference))
@@ -174,14 +164,6 @@ public static class ExcelWriters
             sheet.Cell(row, layout.FeatureType + 3).Value = r.MainPointer;
             sheet.Cell(row, layout.FeatureType + 4).Value = r.Offset;
 
-            // Listas del HMI: descripción, FeatureId y lugar de cada offset.
-            var hmi = layout.HmiLists;
-            sheet.Cell(row, hmi).Value = r.Offset;
-            sheet.Cell(row, hmi + 1).Value = f.IsReserve ? ReserveText : f.ClientReference;
-            sheet.Cell(row, hmi + 2).Value = r.Offset;
-            SetFeatureId(sheet.Cell(row, hmi + 3), project, f.IsReserve ? 0 : f.FeatureId);
-            sheet.Cell(row, hmi + 4).Value = r.Offset;
-            sheet.Cell(row, hmi + 5).Value = f.IsReserve || f.Fixtures.Count == 0 ? "" : f.Fixtures[0].LayoutName;
             // Filas alternas en gris en la parte de datos (de Plant a CriticalFeature).
             if (row % 2 == 0)
             {
@@ -190,17 +172,9 @@ public static class ExcelWriters
             row++;
         }
 
-        // Lista de tecnologías del HMI (número y nombre).
-        var techRow = 2;
-        foreach (var tech in project.Technologies.OrderBy(t => t.Number))
-        {
-            sheet.Cell(techRow, layout.HmiLists + 6).Value = tech.Number;
-            sheet.Cell(techRow, layout.HmiLists + 7).Value = tech.Name;
-            techRow++;
-        }
-
-        sheet.Range(1, 1, Math.Max(row, techRow) - 1, layout.HmiLists + 7).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-        sheet.Range(1, 1, Math.Max(row, techRow) - 1, layout.HmiLists + 7).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        // Las listas de textos del HMI (antes AD-AK) ya no van aquí: se generan en XML (#71).
+        sheet.Range(1, 1, row - 1, layout.FeatureType + 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+        sheet.Range(1, 1, row - 1, layout.FeatureType + 4).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
         sheet.SheetView.FreezeRows(1);
         foreach (var (column, width) in layout.Widths())
         {
@@ -327,7 +301,6 @@ public sealed record TemplateLayout(int FixtureGroups)
     public int FixtureColumn(int group) => 4 + (group - 1) * 3;
     public int Client => 4 + FixtureGroups * 3;
     public int FeatureType => Client + 6;
-    public int HmiLists => FeatureType + 8;
 
     public IEnumerable<(int Column, string Header)> Headers()
     {
@@ -350,10 +323,6 @@ public sealed record TemplateLayout(int FixtureGroups)
         yield return (FeatureType + 2, "Pointer");
         yield return (FeatureType + 3, "Main Pointer");
         yield return (FeatureType + 4, "Offset");
-        yield return (HmiLists, "CO_Traceability_Tech_Description");
-        yield return (HmiLists + 2, "CO_Traceability_Tech_ID");
-        yield return (HmiLists + 4, "CO_Traceability_Tech_Place");
-        yield return (HmiLists + 6, "CO_Traceability_Tech");
     }
 
     // Anchos de la plantilla de siempre; los grupos de fixture de más llevan los del grupo 2.
@@ -371,11 +340,6 @@ public sealed record TemplateLayout(int FixtureGroups)
         for (var i = 0; i < widths.Length; i++)
         {
             yield return (Client + i, widths[i]);
-        }
-        double[] hmi = [17.8, 24.1, 18.4, 20.6, 17.6, 18.1, 9.1, 16.8];
-        for (var i = 0; i < hmi.Length; i++)
-        {
-            yield return (HmiLists + i, hmi[i]);
         }
     }
 }

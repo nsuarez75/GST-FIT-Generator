@@ -272,7 +272,7 @@ public class TechScreenTests
         var folder = Path.Combine(Path.GetTempPath(), "gstfit-test-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var options = new GenerationOptions { Template = false, FitExcel = false, TableInfoDb = false, ConfigReferenceFb = false, CheckTechDb = false };
+            var options = new GenerationOptions { Template = false, FitExcel = false, TableInfoDb = false, ConfigReferenceFb = false, CheckTechDb = false, TextLists = false };
 
             var written = Generation.Run(project, FakeProject.Catalog(), options, folder, new DateOnly(2026, 10, 28));
 
