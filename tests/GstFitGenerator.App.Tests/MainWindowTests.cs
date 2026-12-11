@@ -868,6 +868,40 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task TechScreens_ReadScreenSize_FromExportedXml()
+    {
+        var (_, main, dialogs) = await Open();
+        main.SelectedNode = main.FindNode(NavKind.TechScreens);
+        var screens = Assert.IsType<TechScreensViewModel>(main.Editor);
+        var file = Path.Combine(Path.GetTempPath(), "gstfit-size-" + Guid.NewGuid().ToString("N") + ".xml");
+        File.WriteAllText(file, "<Document><Hmi.Screen.ScreenTemplate ID=\"0\"><AttributeList><Height>965</Height><Width>1280</Width></AttributeList></Hmi.Screen.ScreenTemplate></Document>");
+        try
+        {
+            dialogs.Files.Enqueue(file);
+            await screens.ReadScreenSizeCommand.ExecuteAsync(null);
+
+            Assert.Equal((1280m, 965m), (screens.ScreenWidth, screens.ScreenHeight));
+            Assert.Equal((1280, 965), (main.Session.Project.TechScreens.Style.ScreenWidth, main.Session.Project.TechScreens.Style.ScreenHeight));
+
+            // Un XML que no es una pantalla: aviso y no cambia nada.
+            File.WriteAllText(file, "<Document />");
+            dialogs.Files.Enqueue(file);
+            await screens.ReadScreenSizeCommand.ExecuteAsync(null);
+            Assert.Contains(dialogs.Messages, m => m.Contains("No es una pantalla"));
+            Assert.Equal(965, main.Session.Project.TechScreens.Style.ScreenHeight);
+
+            // Ancho y alto se deshacen juntos.
+            main.UndoCommand.Execute(null);
+            Assert.Equal((TechScreenStyle.DefaultScreenWidth, TechScreenStyle.DefaultScreenHeight),
+                (main.Session.Project.TechScreens.Style.ScreenWidth, main.Session.Project.TechScreens.Style.ScreenHeight));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task TechScreens_StyleAndRestore_AppliesAndResets()
     {
         var (window, main, _) = await Open();

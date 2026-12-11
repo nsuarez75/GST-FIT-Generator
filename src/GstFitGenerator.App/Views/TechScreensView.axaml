@@ -112,7 +112,7 @@
                             <NumericUpDown Value="{Binding FaceplateWidth}" Minimum="{Binding MinFaceplateWidth}" Maximum="{Binding MaxFaceplateWidth}" Increment="1" FormatString="0" Width="110" />
                         </StackPanel>
                     </WrapPanel>
-                    <TextBlock Classes="label" Text="{l:T 'Tamaño de las pantallas del HMI: el de las pantallas de ese panel en TIA (su plantilla), no la resolución del panel. Con otro, TIA se cierra al importar.'}" TextWrapping="Wrap" />
+                    <TextBlock Classes="label" Text="{l:T 'Tamaño de las pantallas del HMI: el de las pantallas de ese panel en TIA (su plantilla), no la resolución del panel; puede cambiar de un proyecto a otro. Con otro, TIA se cierra al importar.'}" TextWrapping="Wrap" />
                     <WrapPanel Orientation="Horizontal" ItemSpacing="18" LineSpacing="10">
                         <StackPanel Spacing="4">
                             <TextBlock Classes="label" Text="{l:T 'Ancho'}" />
@@ -122,6 +122,10 @@
                             <TextBlock Classes="label" Text="{l:T 'Alto'}" />
                             <NumericUpDown Value="{Binding ScreenHeight}" Minimum="{Binding MinScreenSize}" Maximum="{Binding MaxScreenSize}" Increment="1" FormatString="0" Width="110" />
                         </StackPanel>
+                        <Button Command="{Binding ReadScreenSizeCommand}" VerticalAlignment="Bottom"
+                                ToolTip.Tip="{l:T 'Toma el ancho y el alto de una pantalla o de la plantilla del panel exportada de TIA a XML'}">
+                            <TextBlock Text="{l:T 'Leer de un XML exportado…'}" />
+                        </Button>
                     </WrapPanel>
                     <TextBlock Classes="label" Text="{l:T 'Lienzo: márgenes de la zona donde van los recuadros, en píxeles de la pantalla'}" TextWrapping="Wrap" />
                     <WrapPanel Orientation="Horizontal" ItemSpacing="18" LineSpacing="10">

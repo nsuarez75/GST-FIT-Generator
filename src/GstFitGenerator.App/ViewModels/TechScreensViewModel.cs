@@ -27,8 +27,11 @@ public sealed partial class TechScreensViewModel : EditableViewModel
     [ObservableProperty]
     public partial bool HasErrors { get; set; }
 
-    public TechScreensViewModel(Session session) : base(session)
+    private readonly IDialogs _dialogs;
+
+    public TechScreensViewModel(Session session, IDialogs dialogs) : base(session)
     {
+        _dialogs = dialogs;
         var project = session.Project;
 
         // Solo los Fixtures y Assets que salen en las pantallas: los del primer grupo de cada feature con tecnología.
@@ -106,6 +109,38 @@ public sealed partial class TechScreensViewModel : EditableViewModel
     {
         get => Style.ScreenHeight;
         set => EditStyle(Style.ScreenHeight, value, (s, v) => s.ScreenHeight = v);
+    }
+
+    public static readonly FileFilter XmlFilter = new("XML", ".xml");
+
+    // Toma el tamaño de una pantalla (o de la plantilla) del panel exportada de TIA (#74): aunque la resolución
+    // del HMI sea la misma, el tamaño de las pantallas cambia de un proyecto a otro.
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private async Task ReadScreenSize()
+    {
+        var path = await _dialogs.OpenFile(L.T("Leer tamaño de pantalla"), XmlFilter);
+        if (path is null)
+        {
+            return;
+        }
+        int width, height;
+        try
+        {
+            (width, height) = TechScreenWriter.ReadScreenSize(File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await _dialogs.Message(L.T("Leer tamaño de pantalla"), e.Message);
+            return;
+        }
+        Session.Change("tech-screen-size", () =>
+        {
+            Style.ScreenWidth = width;
+            Style.ScreenHeight = height;
+        });
+        OnPropertyChanged(nameof(ScreenWidth));
+        OnPropertyChanged(nameof(ScreenHeight));
+        Refresh();
     }
 
     public int MaxMargin => TechScreenStyle.MaxMargin;
