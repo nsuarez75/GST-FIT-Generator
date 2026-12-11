@@ -174,7 +174,7 @@ public sealed partial class MainViewModel : ObservableObject
             NavKind.Auxiliaries => new AuxiliariesViewModel(Session),
             // El grupo «Pantallas» abre Screen Names, igual que «Referencias» abre la primera referencia.
             NavKind.ScreenGroup or NavKind.Screens => new ScreensViewModel(Session),
-            NavKind.TechScreens => new TechScreensViewModel(Session),
+            NavKind.TechScreens => new TechScreensViewModel(Session, Dialogs),
             NavKind.Versions => new VersionsViewModel(Session),
             _ => new SizesViewModel(this),
         };

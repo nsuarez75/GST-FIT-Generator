@@ -419,6 +419,47 @@ public class TechScreenTests
         Assert.Equal((0, 0, 1920, 1078), Placed(doc)["fpScreenLocking"]);
     }
 
+    [Theory]
+    [InlineData("Hmi.Screen.ScreenTemplate", "1920", "965", 1920, 965)]
+    [InlineData("Hmi.Screen.Screen", "1920", "966", 1920, 966)]
+    public void ReadScreenSize_ExportedFromTia_TakesWidthAndHeight(string tag, string width, string height, int w, int h)
+    {
+        var xml = $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <Document>
+              <Engineering version="V19" />
+              <{tag} ID="0">
+                <AttributeList>
+                  <Height>{height}</Height>
+                  <Name>CC_0000_ScreenTemplate</Name>
+                  <Width>{width}</Width>
+                </AttributeList>
+              </{tag}>
+            </Document>
+            """;
+
+        Assert.Equal((w, h), TechScreenWriter.ReadScreenSize(xml));
+    }
+
+    [Fact]
+    public void ReadScreenSize_NotAScreen_Throws()
+    {
+        Assert.Throws<InvalidDataException>(() => TechScreenWriter.ReadScreenSize("no es xml"));
+        Assert.Throws<InvalidDataException>(() => TechScreenWriter.ReadScreenSize("<Document><Hmi.TextGraphicList.TextList /></Document>"));
+        Assert.Throws<InvalidDataException>(() => TechScreenWriter.ReadScreenSize("<Document><Hmi.Screen.Screen><AttributeList><Width>1920</Width><Height>10</Height></AttributeList></Hmi.Screen.Screen></Document>"));
+    }
+
+    [Fact]
+    public void ReadScreenSize_GeneratedScreen_RoundTrips()
+    {
+        var project = WithStart();
+        project.TechScreens.Style.ScreenWidth = 1920;
+        project.TechScreens.Style.ScreenHeight = 965;
+        var plan = TechScreens.Plan(project);
+
+        Assert.Equal((1920, 965), TechScreenWriter.ReadScreenSize(TechScreenWriter.Write(project, plan, plan.Pages[0])));
+    }
+
     [Fact]
     public void Resolution_IsSavedWithTheProject()
     {

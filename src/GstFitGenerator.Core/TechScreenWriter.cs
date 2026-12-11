@@ -195,6 +195,31 @@ public static class TechScreenWriter
         Set(item, "Height", Number(height));
     }
 
+    // Ancho y alto de una pantalla o de la plantilla de pantallas exportadas de TIA (#74): el tamaño que hay que
+    // poner para ese panel. Error si el XML no es una pantalla o no trae un tamaño válido.
+    public static (int Width, int Height) ReadScreenSize(string xml)
+    {
+        XDocument doc;
+        try
+        {
+            doc = XDocument.Parse(xml);
+        }
+        catch (System.Xml.XmlException e)
+        {
+            throw new InvalidDataException(L.T("No es un XML válido: {0}", e.Message));
+        }
+        var attributes = doc.Root?.Elements()
+            .FirstOrDefault(e => e.Name.LocalName is "Hmi.Screen.Screen" or "Hmi.Screen.ScreenTemplate")
+            ?.Element("AttributeList")
+            ?? throw new InvalidDataException(L.T("No es una pantalla ni una plantilla de pantallas exportada de TIA."));
+        int Size(string name) =>
+            int.TryParse(attributes.Element(name)?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
+            && v is >= TechScreenStyle.MinScreenSize and <= TechScreenStyle.MaxScreenSize
+                ? v
+                : throw new InvalidDataException(L.T("La pantalla no trae un {0} válido.", name));
+        return (Size("Width"), Size("Height"));
+    }
+
     private static XElement Part(string tag) => new(Parts.Value.Element(tag) ?? throw new InvalidOperationException($"Falta la pieza {tag}."));
 
     private static void Set(XElement item, string attribute, string value) =>
